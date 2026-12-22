@@ -1,5 +1,5 @@
 :root { --fg:#1f2937; --muted:#4b5563; --bg:#f3f4f6; --card:#fff; --line:#e5e7eb; --edge:#9ca3af; --accent:#1a56db; --bad:#b91c1c;
-  --s-answered:#1a56db; --s-nobasis:#d97706; --s-clarify:#a855f7; --s-handoff:#0f9f8f; --s-failed:#b4237a; }
+  --s-answered:#1a56db; --s-nobasis:#d97706; --s-clarify:#a855f7; --s-smalltalk:#6b7280; --s-handoff:#0f9f8f; --s-failed:#b4237a; }
 * { box-sizing: border-box; }
 [hidden] { display:none !important; }
 body { margin:0; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:var(--bg); }
@@ -84,7 +84,7 @@ td button { margin:0; }
 .day i { flex:none; width:100%; max-width:24px; min-height:2px; }
 .day i:first-child { border-radius:4px 4px 0 0; }
 .answered { background:var(--s-answered); } .nobasis { background:var(--s-nobasis); }
-.clarify { background:var(--s-clarify); }
+.clarify { background:var(--s-clarify); } .smalltalk { background:var(--s-smalltalk); }
 .handoff { background:var(--s-handoff); } .failed { background:var(--s-failed); }
 .tip { min-height:22px; margin:6px 0 12px; }
 details summary { cursor:pointer; padding:10px 0; color:var(--accent); }

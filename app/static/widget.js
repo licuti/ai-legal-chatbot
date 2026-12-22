@@ -422,7 +422,7 @@
       box.appendChild(el('div', { class: 'sec' }, [el('h3', { text: 'Bạn cho biết thêm' })].concat(
         r.clarifying_questions.map(function (q) { return el('div', { class: 'li' }, [el('span', { class: 'ln', text: '•' }), el('span', { class: 'lb', text: q })]); }))));
     }
-    if (!cites.items.length && r.status !== 'needs_clarification') {
+    if (!cites.items.length && r.status !== 'needs_clarification' && r.status !== 'small_talk') {
       box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Viết lại câu hỏi', click: function () {
         input.value = turn.q; resize(); input.focus();
       } }));

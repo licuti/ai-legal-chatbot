@@ -18,6 +18,7 @@ from app.conversation import split_clarifying
 from app.embeddings import Embedder, Reranker
 from app.llm import AnswerRequest, LLMProvider, Source
 from app.retrieval import Hit, search
+from app.small_talk import small_talk_reply
 from app.text import strip_marks
 
 DEFAULT_DISCLAIMER = "Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư."
@@ -52,7 +53,8 @@ class TenantContext:
 @dataclass
 class ChatResult:
     answer: str
-    status: str  # answered | needs_clarification | insufficient_basis | handoff_recommended
+    # answered | small_talk | needs_clarification | insufficient_basis | handoff_recommended
+    status: str
     as_of: date
     source_scope: str = SOURCE_SCOPE
     handoff: dict = field(default_factory=lambda: {"recommended": False, "reason": None, "channel": None})
@@ -149,14 +151,21 @@ def prepare_answer(
     embedder: Embedder | None = None,
     reranker: Reranker | None = None,
     resolved: str | None = None,
+    small_talk: str | None = None,
 ) -> Prepared:
     """Truy xuất và kiểm tra căn cứ. Dùng chung cho trả lời một lần và trả lời dạng luồng.
 
     `resolved`: câu hỏi nối tiếp đã viết lại cho đủ nghĩa (app/conversation.py); dùng để tra cứu và trả lời.
+    `small_talk`: loại câu xã giao (app/small_talk.py); trả lời ngay, không tra cứu.
     """
     as_of = as_of or date.today()
     result = ChatResult(answer="", status="insufficient_basis", as_of=as_of,
                         disclaimer=tenant.disclaimer or DEFAULT_DISCLAIMER)
+
+    if small_talk:
+        result.status = "small_talk"
+        result.answer = small_talk_reply(small_talk, tenant.fields, tenant.field_names)
+        return Prepared(result, tenant)
 
     reason = _handoff_reason(question) or _handoff_reason(resolved or "")
     if resolved and resolved != question:
@@ -221,9 +230,10 @@ def answer_question(
     embedder: Embedder | None = None,
     reranker: Reranker | None = None,
     resolved: str | None = None,
+    small_talk: str | None = None,
 ) -> ChatResult:
     prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                              embedder=embedder, reranker=reranker, resolved=resolved)
+                              embedder=embedder, reranker=reranker, resolved=resolved, small_talk=small_talk)
     if prepared.request is None:
         return prepared.result
     return finalize_answer(prepared, provider.generate(prepared.request))

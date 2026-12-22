@@ -22,6 +22,7 @@ from app.db import connect
 from app.embeddings import EmbeddingError, get_embedder, get_reranker
 from app.errors import ApiError
 from app.llm import LLMError, LLMProvider, iter_answer
+from app.small_talk import small_talk
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,15 @@ def _retrieval_services(settings: Settings):
     except EmbeddingError as exc:
         log.error("Cấu hình embedding/rerank sai, dùng tìm từ khóa: %s", exc)
         return None, None
+
+
+def _understand(provider: LLMProvider, question: str, history: list[Turn]) -> dict:
+    """Câu xã giao thì khỏi gọi LLM; còn lại viết lại câu nối tiếp nếu có lượt trước."""
+    kind = small_talk(question)
+    if kind == "ack" and history and history[-1].clarifying_questions:
+        kind = None  # "ok" có thể là câu trả lời cho điều bot vừa hỏi lại
+    return {"small_talk": kind,
+            "resolved": question if kind else resolve_question(provider, question, history)}
 
 
 def handle_chat(
@@ -49,7 +59,7 @@ def handle_chat(
         raise ApiError(422, "question_too_long", f"Câu hỏi tối đa {settings.max_input_chars} ký tự.")
 
     started = time.perf_counter()
-    resolved = resolve_question(provider, question, history or [])
+    understood = _understand(provider, question, history or [])
     embedder, reranker = _retrieval_services(settings)
     with connect(tenant_id) as conn:
         try:
@@ -60,7 +70,7 @@ def handle_chat(
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         try:
             result = answer_question(conn, provider, settings, question=question, tenant=tenant, as_of=as_of,
-                                     embedder=embedder, reranker=reranker, resolved=resolved)
+                                     embedder=embedder, reranker=reranker, **understood)
         except LLMError as exc:
             log.warning("LLM lỗi: %s", exc)
             raise ApiError(502, "llm_error", "Không tạo được câu trả lời lúc này, vui lòng thử lại.") from exc
@@ -122,7 +132,7 @@ def begin_stream(
     if len(question) > settings.max_input_chars:
         raise ApiError(422, "question_too_long", f"Câu hỏi tối đa {settings.max_input_chars} ký tự.")
     started = time.perf_counter()
-    resolved = resolve_question(provider, question, history or [])
+    understood = _understand(provider, question, history or [])
     embedder, reranker = _retrieval_services(settings)
     with connect(tenant_id) as conn:
         try:
@@ -132,7 +142,7 @@ def begin_stream(
         if not tenant.fields:
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                                  embedder=embedder, reranker=reranker, resolved=resolved)
+                                  embedder=embedder, reranker=reranker, **understood)
     return StreamPlan(prepared, tenant_id, session_id, started)
 
 

@@ -157,10 +157,11 @@
     { id: 'answered', name: 'Trả lời có căn cứ', statuses: ['answered'] },
     { id: 'nobasis', name: 'Chưa đủ căn cứ', statuses: ['insufficient_basis'] },
     { id: 'clarify', name: 'Hỏi lại để làm rõ', statuses: ['needs_clarification'] },
+    { id: 'smalltalk', name: 'Chào hỏi', statuses: ['small_talk'] },
     { id: 'handoff', name: 'Nên gặp người tư vấn', statuses: ['handoff_recommended'] },
     { id: 'failed', name: 'Lỗi hoặc bị dừng', statuses: [] }
   ];
-  var STATUS_NAMES = { answered: 'Trả lời có căn cứ', insufficient_basis: 'Chưa đủ căn cứ', needs_clarification: 'Hỏi lại để làm rõ',
+  var STATUS_NAMES = { answered: 'Trả lời có căn cứ', insufficient_basis: 'Chưa đủ căn cứ', needs_clarification: 'Hỏi lại để làm rõ', small_talk: 'Chào hỏi',
     handoff_recommended: 'Nên gặp người tư vấn', llm_error: 'Lỗi tạo câu trả lời', aborted: 'Người hỏi dừng giữa chừng' };
   function groupOf(status) {
     return GROUPS.filter(function (g) { return g.statuses.indexOf(status) >= 0; })[0] || GROUPS[GROUPS.length - 1];

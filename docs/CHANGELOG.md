@@ -5,6 +5,7 @@
 ## [Chưa phát hành]
 
 ### Hội thoại
+- Câu xã giao ("xin chào bạn", "cảm ơn", "bạn là ai?") được đáp ngay, trạng thái mới `small_talk`; trước đây "chào" khớp nhầm Điều 154. Lời chào đứng trước câu hỏi không còn làm giảm độ khớp.
 - Chatbot hiểu câu hỏi nối tiếp: client gửi kèm `history`, câu mới được viết lại cho đủ nghĩa trước khi tra cứu. Máy chủ không lưu hội thoại (ADR 0011).
 - Hỏi lại khi thiếu dữ kiện: `clarifying_questions` và trạng thái mới `needs_clarification`.
 - `python -m eval.conversation` và bộ `eval/golden/conversation.jsonl` để đo hai việc trên.

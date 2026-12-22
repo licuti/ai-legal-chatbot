@@ -29,8 +29,8 @@ STOPWORDS = frozenset(
 )
 
 # Cụm hỏi chung chung ("... trong trường hợp nào?"). Bỏ theo cụm vì từng từ riêng lẻ vẫn có nghĩa
-# ("hợp" trong "hợp đồng").
-FILLER_PHRASES = ("trường hợp",)
+# ("hợp" trong "hợp đồng"). Lời chào đi kèm câu hỏi cũng bỏ: "chào" trùng "chào bán dịch vụ" ở Điều 154.
+FILLER_PHRASES = ("trường hợp", "xin chào", "chào bạn", "chào", "cảm ơn", "cám ơn")
 
 _WORD = re.compile(r"[^\W_]+")
 _TONES = "\u0300\u0301\u0303\u0309\u0323"  # huyền, sắc, ngã, hỏi, nặng

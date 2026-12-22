@@ -53,6 +53,7 @@ Phản hồi:
 
 `status`:
 - `answered`: có câu trả lời kèm trích dẫn.
+- `small_talk`: người dùng chỉ chào, cảm ơn hoặc hỏi bot là ai; có câu đáp, `citations` rỗng.
 - `needs_clarification`: câu hỏi quá thiếu dữ kiện để tra cứu; `citations` rỗng, hãy hiển thị `clarifying_questions`.
 - `insufficient_basis`: chưa đủ căn cứ trong dữ liệu hiện có; `citations` rỗng. **Hãy hiển thị thông báo này thay vì tự trả lời thay.**
 - `handoff_recommended`: vụ việc rủi ro cao (khởi kiện, hình sự…); nên chuyển người tư vấn. `handoff.channel` là kênh bạn cấu hình ở mục 5.
