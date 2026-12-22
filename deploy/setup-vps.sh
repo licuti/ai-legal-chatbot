@@ -57,7 +57,13 @@ load() { # file số_hiệu tiêu_đề hiệu_lực lĩnh_vực
   [ -f "$1" ] && as_owner .venv/bin/python -m ingest.load "$1" --doc-number "$2" --title "$3" \
     --effective-from "$4" --fields "$5" --hierarchy-level 2 || echo "Bỏ qua (không thấy $1)"
 }
-load data/processed/bo-luat-lao-dong-45-2019-qh14.chunks.jsonl "45/2019/QH14" "Bộ luật Lao động 2019" 2021-01-01 lao_dong
+BLLD=data/processed/bo-luat-lao-dong-45-2019-qh14.chunks.jsonl
+if [ -f "$BLLD" ]; then  # bản gốc 2019 + các sửa đổi hiệu lực 01/01/2026 và 01/7/2026
+  as_owner .venv/bin/python -m ingest.consolidate "$BLLD" --amendments ingest/amendments/45-2019-qh14.json \
+    --fields lao_dong
+else
+  echo "Bỏ qua (không thấy $BLLD)"
+fi
 load data/processed/luat-bhxh-41-2024-qh15.chunks.jsonl "41/2024/QH15" "Luật Bảo hiểm xã hội 2024" 2025-07-01 bao_hiem_xa_hoi
 
 # Tìm theo ngữ nghĩa (tùy chọn): chỉ chạy khi .env đã đặt EMBEDDING_PROVIDER (và khóa nếu cần)

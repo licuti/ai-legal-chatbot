@@ -4,11 +4,6 @@ import httpx
 import pytest
 
 from app.llm import AnswerRequest, AnthropicProvider, LLMError, Source, build_user_prompt
-from app.text import query_terms
-
-
-def test_query_terms_strip_accents_and_stopwords():
-    assert query_terms("Điều kiện của việc thành lập là gì?") == ["kien", "viec", "thanh", "lap"]
 
 
 def _req():

@@ -4,6 +4,13 @@
 
 ## [Chưa phát hành]
 
+### Data
+- Bộ luật Lao động nạp thành ba phiên bản theo thời gian (`python -m ingest.consolidate`, `ingest/amendments/45-2019-qh14.json`): sửa Điều 59, 61, 154 từ 01/01/2026 và Điều 139 (nghỉ thai sản 07 tháng khi sinh con thứ hai) từ 01/7/2026 (ADR 0009).
+
+### Quality
+- Tìm từ khóa chuyển sang BM25 trong bộ nhớ, so khớp có dấu, có bảng từ đồng nghĩa (ADR 0010). Đúng ở vị trí 1: bộ gốc 8/15 -> 13/15, bộ chỉnh 7/22 -> 20/22, bộ giữ riêng 10/32 -> 22/32.
+- Bộ câu hỏi thêm 67 câu; `eval.retrieval` nay so cả số hiệu văn bản, không chỉ số Điều.
+
 ### Added
 - Dashboard cho đối tác tại `/dashboard` (trang tĩnh cùng nguồn, đăng nhập bằng khóa `sk_`, dùng API `/v1/tenant/...`): phong thái và kênh chuyển người thật, lĩnh vực, domain, khóa API (khóa mới chỉ hiện một lần), mã nhúng widget, thống kê. CSP chặt (không inline, không nhúng khung), không dùng innerHTML. Chưa có đăng ký/đăng nhập bằng email: đối tác vẫn được cấp khóa `sk_` đầu tiên bằng `python -m app.admin`.
 - Khởi tạo dự án và bộ tài liệu quy trình phát triển (tổng quan, kiến trúc, dữ liệu, quy trình, đánh giá, bảo mật/pháp lý, lộ trình, vận hành).

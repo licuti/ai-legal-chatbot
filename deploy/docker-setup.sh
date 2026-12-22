@@ -46,7 +46,12 @@ load() { # file số_hiệu tiêu_đề hiệu_lực lĩnh_vực
   fi
 }
 echo "==> Nạp luật mẫu"
-load data/processed/bo-luat-lao-dong-45-2019-qh14.chunks.jsonl "45/2019/QH14" "Bộ luật Lao động 2019" 2021-01-01 lao_dong
+BLLD=data/processed/bo-luat-lao-dong-45-2019-qh14.chunks.jsonl
+if [ -f "$BLLD" ]; then  # bản gốc 2019 + các sửa đổi hiệu lực 01/01/2026 và 01/7/2026
+  tools python -m ingest.consolidate "/app/$BLLD" --amendments ingest/amendments/45-2019-qh14.json --fields lao_dong
+else
+  echo "Bỏ qua (không thấy $BLLD)"
+fi
 load data/processed/luat-bhxh-41-2024-qh15.chunks.jsonl "41/2024/QH15" "Luật Bảo hiểm xã hội 2024" 2025-07-01 bao_hiem_xa_hoi
 
 if grep -qE '^EMBEDDING_PROVIDER=.+' .env; then

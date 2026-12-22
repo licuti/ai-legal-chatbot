@@ -47,6 +47,17 @@ python -m ingest.load X.jsonl --doc-number 45/2019/QH14 --title "Bộ luật Lao
 
 Bộ nạp từ chối văn bản có Điều thiếu/trùng/sai thứ tự (trừ khi `--force`), và chạy lại thì thay thế toàn bộ đoạn của văn bản đó. Nguồn OCR chưa đối chiếu nên gắn `--source-quality ocr_unverified`.
 
+## Luật đã bị sửa đổi
+
+Ghi từng chỗ sửa vào `ingest/amendments/<số hiệu>.json` (nội dung cũ, nội dung mới, ngày hiệu lực, căn cứ), rồi nạp mọi phiên bản một lần:
+
+```
+python -m ingest.consolidate data/processed/bo-luat-lao-dong-45-2019-qh14.chunks.jsonl \
+    --amendments ingest/amendments/45-2019-qh14.json --fields lao_dong
+```
+
+Lệnh dừng nếu nội dung cũ không khớp đúng một chỗ. Chạy lại được. Lý do và cách đối chiếu: `docs/adr/0009-phien-ban-theo-thoi-gian.md`.
+
 ## Tạo embedding
 
 Sau khi nạp luật, tạo embedding (cần `EMBEDDING_*` trong `.env`; xem `docs/adr/0008-tim-kiem-lai.md`):

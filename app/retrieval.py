@@ -1,6 +1,6 @@
 """Truy xuất đoạn luật liên quan.
 
-1. Từ khóa: PostgreSQL full-text, không phân biệt dấu, có trọng số idf, thưởng cụm từ và tiêu đề.
+1. Từ khóa: BM25 trong bộ nhớ (app/lexical.py), có dấu nếu câu hỏi có dấu, có bảng từ đồng nghĩa.
 2. Vector (tùy chọn, khi cấu hình embedding): độ tương đồng cosine trên chunk_embeddings.
 3. Trộn hai danh sách bằng Reciprocal Rank Fusion, rồi (tùy chọn) rerank các ứng viên đầu.
 
@@ -10,7 +10,6 @@ Không cấu hình embedding, hoặc dịch vụ embedding/rerank lỗi, thì t�
 from __future__ import annotations
 
 import logging
-import math
 from dataclasses import dataclass
 from datetime import date
 
@@ -18,13 +17,10 @@ import numpy as np
 import psycopg
 
 from app.embeddings import Embedder, EmbeddingError, Reranker, normalize
-from app.text import query_terms, token_list
+from app.lexical import LEXICAL
 from app.vector import INDEX
 
 log = logging.getLogger(__name__)
-
-# Điểm thưởng khi từ khóa nằm trong tiêu đề Điều (tiêu đề nói lên chủ đề của Điều).
-TITLE_WEIGHT = 0.5
 
 
 @dataclass
@@ -42,7 +38,6 @@ class Hit:
     article_title: str
     path: list[str]
     text: str
-    rank: float
     coverage: float
     score: float = 0.0
     similarity: float | None = None  # cosine với câu hỏi (nếu có embedding)
@@ -56,41 +51,11 @@ _ELIGIBLE = """
                 WHERE df.document_id = d.id AND df.field_code = ANY(%(fields)s))
 """
 
-# Số đoạn đủ điều kiện chứa từng từ khóa (để tính trọng số hiếm/phổ biến) và tổng số đoạn đủ điều kiện.
-_DF_SQL = f"""
-SELECT t.term,
-       (SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id
-         WHERE c.search_tsv @@ to_tsquery('simple', t.term) AND {_ELIGIBLE}) AS df,
-       (SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id
-         WHERE {_ELIGIBLE}) AS total
-FROM unnest(%(terms)s::text[]) AS t(term)
-"""
-
-_SQL = """
-SELECT c.id AS chunk_id, d.id AS document_id, d.title AS document_title, d.doc_number,
-       d.effective_from, d.effective_to, d.source_quality,
-       c.citation, c.article, c.article_title, c.path, c.text,
-       ARRAY(SELECT field_code FROM document_fields df2 WHERE df2.document_id = d.id) AS fields,
-       ts_rank_cd(c.search_tsv, query.q) AS rank
-FROM chunks c
-JOIN documents d ON d.id = c.document_id,
-     to_tsquery('simple', %(tsquery)s) AS query(q)
-WHERE c.search_tsv @@ query.q
-  AND d.effective_from <= %(as_of)s
-  AND (d.effective_to IS NULL OR %(as_of)s < d.effective_to)
-  AND EXISTS (SELECT 1 FROM document_fields df
-              WHERE df.document_id = d.id AND df.field_code = ANY(%(fields)s))
-ORDER BY rank DESC, d.hierarchy_level ASC, c.id
-LIMIT %(pool)s
-"""
-
-
 _BY_IDS_SQL = """
 SELECT c.id AS chunk_id, d.id AS document_id, d.title AS document_title, d.doc_number,
        d.effective_from, d.effective_to, d.source_quality,
        c.citation, c.article, c.article_title, c.path, c.text,
-       ARRAY(SELECT field_code FROM document_fields df2 WHERE df2.document_id = d.id) AS fields,
-       0::float8 AS rank
+       ARRAY(SELECT field_code FROM document_fields df2 WHERE df2.document_id = d.id) AS fields
 FROM chunks c JOIN documents d ON d.id = c.document_id
 WHERE c.id = ANY(%(ids)s)
 """
@@ -100,15 +65,14 @@ SELECT c.id FROM chunks c JOIN documents d ON d.id = c.document_id WHERE {_ELIGI
 """
 
 
-def _similarities(conn: psycopg.Connection, embedder: Embedder, question: str, *,
-                  fields: list[str], as_of: date) -> list[tuple[int, float]]:
+def _similarities(conn: psycopg.Connection, embedder: Embedder, question: str,
+                  eligible: set[int]) -> list[tuple[int, float]]:
     """Độ tương đồng của mọi đoạn đủ điều kiện có embedding, giảm dần. Lỗi dịch vụ -> danh sách rỗng."""
     try:
         qvec = normalize(embedder.embed_query(question))
     except EmbeddingError as exc:
         log.warning("Embedding câu hỏi lỗi, dùng tìm từ khóa: %s", exc)
         return []
-    eligible = {r["id"] for r in conn.execute(_ELIGIBLE_IDS_SQL, {"as_of": as_of, "fields": fields})}
     return INDEX.search(conn, embedder.model, np.asarray(qvec), eligible)
 
 
@@ -146,57 +110,28 @@ def search(
     """
     if not fields:
         return []
-    terms = query_terms(question)
-    params = {"tsquery": " | ".join(terms), "as_of": as_of, "fields": fields, "pool": pool, "terms": terms}
-    kw_rows = conn.execute(_SQL, params).fetchall() if terms else []
-
-    sims = _similarities(conn, embedder, question, fields=fields, as_of=as_of) if embedder else []
+    eligible = {r["id"] for r in conn.execute(_ELIGIBLE_IDS_SQL, {"as_of": as_of, "fields": fields})}
+    lexical = LEXICAL.search(conn, question, eligible)
+    kw_top = sorted(lexical, key=lambda cid: (-lexical[cid].score, cid))[:pool]
+    sims = _similarities(conn, embedder, question, eligible) if embedder else []
     sim_of = dict(sims)
     vec_top = [cid for cid, _ in sims[:pool]]
-    if not kw_rows and not vec_top:
-        return []
-
-    have = {r["chunk_id"] for r in kw_rows}
-    extra = [cid for cid in vec_top if cid not in have]
-    rows = list(kw_rows)
-    if extra:
-        rows += conn.execute(_BY_IDS_SQL, {"ids": extra}).fetchall()
-
-    # Trọng số idf: từ hiếm (hoặc không có trong kho) quan trọng hơn từ phổ biến. Từ khóa vắng hẳn
-    # khỏi kho vẫn tính vào mẫu số, nên câu hỏi ngoài phạm vi có độ phủ thấp.
-    weight: dict[str, float] = {}
-    if terms:
-        df_rows = conn.execute(_DF_SQL, params).fetchall()
-        total = df_rows[0]["total"] if df_rows else 0
-        weight = {r["term"]: math.log((total + 1) / (r["df"] + 1)) + 1.0 for r in df_rows}
-    weight_sum = sum(weight.values()) or 1.0
-
-    hits: list[Hit] = []
-    for row in rows:
-        tokens = token_list(f"{row['article_title']} {row['text']}")
-        present = set(tokens)
-        coverage = sum(weight[t] for t in terms if t in present) / weight_sum
-        title_present = set(token_list(row["article_title"]))
-        title_cov = sum(weight[t] for t in terms if t in title_present) / weight_sum
-        # Thưởng cho cụm hai từ liền nhau trùng với câu hỏi (ví dụ "thanh lap").
-        pairs = set(zip(tokens, tokens[1:], strict=False))
-        q_pairs = list(zip(terms, terms[1:], strict=False))
-        phrase = sum(1 for p in q_pairs if p in pairs) / len(q_pairs) if q_pairs else 0.0
-        hits.append(Hit(coverage=coverage, score=coverage + 0.25 * phrase + TITLE_WEIGHT * title_cov,
-                        similarity=sim_of.get(row["chunk_id"]), **{**row, "rank": float(row["rank"])}))
 
     if vec_top:
-        kw_order = sorted((h for h in hits if h.chunk_id in have), key=lambda h: (-h.score, -h.rank))
-        fused: dict[int, float] = {}
-        for pos, h in enumerate(kw_order):
-            fused[h.chunk_id] = fused.get(h.chunk_id, 0.0) + 1.0 / (rrf_k + pos + 1)
-        for pos, cid in enumerate(vec_top):
-            fused[cid] = fused.get(cid, 0.0) + 1.0 / (rrf_k + pos + 1)
-        for h in hits:
-            h.score = fused.get(h.chunk_id, 0.0)
-        hits.sort(key=lambda h: (-h.score, -(h.similarity or 0.0), h.chunk_id))
+        score: dict[int, float] = {}
+        for ranking in (kw_top, vec_top):
+            for pos, cid in enumerate(ranking):
+                score[cid] = score.get(cid, 0.0) + 1.0 / (rrf_k + pos + 1)
     else:
-        hits.sort(key=lambda h: (-h.score, -h.rank))
+        score = {cid: lexical[cid].score for cid in kw_top}
+    if not score:
+        return []
+
+    rows = conn.execute(_BY_IDS_SQL, {"ids": list(score)}).fetchall()
+    hits = [Hit(coverage=lexical[r["chunk_id"]].coverage if r["chunk_id"] in lexical else 0.0,
+                score=score[r["chunk_id"]], similarity=sim_of.get(r["chunk_id"]), **r)
+            for r in rows]
+    hits.sort(key=lambda h: (-h.score, -(h.similarity or 0.0), h.chunk_id))
 
     if reranker and hits:
         hits = _rerank(reranker, question, hits, rerank_top)

@@ -1,0 +1,48 @@
+{
+  "doc_number": "45/2019/QH14",
+  "title": "Bộ luật Lao động 2019",
+  "effective_from": "2021-01-01",
+  "source": "Văn bản hợp nhất 18/VBHN-VPQH (2026). Nội dung sửa đổi chép tay từ ảnh quét, đối chiếu chú thích cuối trang số 2, 3, 4, 5.",
+  "corrections": [
+    {
+      "article": "62",
+      "old": "d) Ghi phí đào tạo và trách nhiệm",
+      "new": "d) Chi phí đào tạo và trách nhiệm",
+      "note": "Lỗi gõ trong file Word gốc; bản quét ghi 'Chi phí'."
+    }
+  ],
+  "amendments": [
+    {
+      "effective_from": "2026-01-01",
+      "article": "59",
+      "provision": "điểm a khoản 2",
+      "by": "điểm a khoản 1 Điều 43 Luật Giáo dục nghề nghiệp số 124/2025/QH15",
+      "old": "đào tạo các trình độ sơ cấp, trung cấp, cao đẳng và các chương trình đào tạo nghề nghiệp khác theo quy định;",
+      "new": "đào tạo chương trình giáo dục trung học nghề và các chương trình đào tạo trình độ sơ cấp, trung cấp, cao đẳng theo quy định;"
+    },
+    {
+      "effective_from": "2026-01-01",
+      "article": "61",
+      "provision": "khoản 3",
+      "by": "điểm b khoản 1 Điều 43 Luật Giáo dục nghề nghiệp số 124/2025/QH15",
+      "old": "thì không phải đăng ký hoạt động giáo dục nghề nghiệp; không được thu học phí; phải ký hợp đồng đào tạo theo quy định của Luật Giáo dục nghề nghiệp.",
+      "new": "thì không được thu học phí."
+    },
+    {
+      "effective_from": "2026-01-01",
+      "article": "154",
+      "provision": "khoản 8a (bổ sung)",
+      "by": "khoản 4 Điều 49 Luật Công nghiệp công nghệ số số 71/2025/QH15",
+      "old": "\n9. Trường hợp khác theo quy định của Chính phủ.",
+      "new": "\n8a. Nhân lực công nghiệp công nghệ số chất lượng cao theo quy định của pháp luật về công nghiệp công nghệ số.\n9. Trường hợp khác theo quy định của Chính phủ."
+    },
+    {
+      "effective_from": "2026-07-01",
+      "article": "139",
+      "provision": "khoản 1",
+      "by": "khoản 1 Điều 29 Luật Dân số số 113/2025/QH15",
+      "old": "là 06 tháng; thời gian nghỉ trước khi sinh không quá 02 tháng. Trường hợp lao động nữ sinh đôi trở lên thì tính từ con thứ 02 trở đi,",
+      "new": "là 06 tháng; trường hợp sinh con thứ hai, lao động nữ được nghỉ thai sản trước và sau khi sinh con là 07 tháng; thời gian nghỉ trước khi sinh không quá 02 tháng. Trường hợp lao động nữ sinh đôi trở lên thì tính từ con thứ hai trở đi,"
+    }
+  ]
+}

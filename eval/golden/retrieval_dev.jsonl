@@ -1,0 +1,27 @@
+{"question": "Công ty muốn đuổi việc nhân viên thì phải có lý do gì?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["36", "125"]}
+{"question": "Nhân viên nghỉ làm không phép mấy ngày thì bị sa thải?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["125"]}
+{"question": "Một năm có bao nhiêu ngày phép?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["113"]}
+{"question": "Làm lâu năm có được cộng thêm ngày phép không?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["114"]}
+{"question": "Chưa nghỉ hết phép năm có được trả tiền không?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["113"]}
+{"question": "Người lao động muốn nghỉ việc phải báo trước bao nhiêu ngày?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["35"]}
+{"question": "Tết Nguyên đán được nghỉ mấy ngày?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["112"]}
+{"question": "Nghỉ cưới được mấy ngày có lương?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["115"]}
+{"question": "Tăng ca ngày chủ nhật được trả bao nhiêu tiền?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["98"]}
+{"question": "Một tháng được tăng ca tối đa bao nhiêu giờ?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["107"]}
+{"question": "Lương thử việc bằng bao nhiêu phần trăm lương chính thức?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["26"]}
+{"question": "Công ty chậm trả lương thì phải làm sao?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["97"]}
+{"question": "Sinh con thứ hai được nghỉ thai sản mấy tháng?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["139"]}
+{"question": "Công ty có được phạt tiền nhân viên thay cho kỷ luật không?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["127"]}
+{"question": "Công ty có được giữ bằng gốc của nhân viên không?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["17"]}
+{"question": "Công ty cho nghỉ việc trái luật thì phải bồi thường những gì?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["41"]}
+{"question": "Đang mang bầu có bị cho nghỉ việc không?", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["37", "137"]}
+{"question": "nghi phep nam duoc bao nhieu ngay", "in_scope": true, "doc_number": "45/2019/QH14", "expected_articles": ["113"]}
+{"question": "Rút bảo hiểm xã hội một lần cần điều kiện gì?", "in_scope": true, "doc_number": "41/2024/QH15", "expected_articles": ["70", "102"]}
+{"question": "Chồng có được nghỉ khi vợ sinh con không?", "in_scope": true, "doc_number": "41/2024/QH15", "expected_articles": ["53"]}
+{"question": "Tiền mai táng phí được bao nhiêu?", "in_scope": true, "doc_number": "41/2024/QH15", "expected_articles": ["85", "109"]}
+{"question": "Công ty trốn đóng bảo hiểm xã hội bị xử lý thế nào?", "in_scope": true, "doc_number": "41/2024/QH15", "expected_articles": ["41", "39"]}
+{"question": "Vượt đèn đỏ bị phạt bao nhiêu tiền?", "in_scope": false}
+{"question": "Thành lập công ty cổ phần cần bao nhiêu vốn?", "in_scope": false}
+{"question": "Thủ tục làm hộ chiếu như thế nào?", "in_scope": false}
+{"question": "Thời tiết Hà Nội ngày mai ra sao?", "in_scope": false}
+{"question": "Thừa kế không có di chúc chia thế nào?", "in_scope": false}

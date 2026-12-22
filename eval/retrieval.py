@@ -45,12 +45,17 @@ def evaluate(gold: list[dict], fields: list[str], *, top_k: int, min_coverage: f
                 stats[f"sim_{side}"].append(hits[0].similarity)
             if hits and hits[0].rerank_score is not None:
                 stats[f"rerank_{side}"].append(hits[0].rerank_score)
-            shown = [f"{h.article}({h.coverage:.2f})" for h in hits[:3]]
+            shown = [f"{h.doc_number.split('/')[0]}:{h.article}({h.coverage:.2f})" for h in hits[:3]]
             if item.get("in_scope", True):
                 stats["in_scope"] += 1
                 exp = set(item["expected_articles"])
-                ok1 = answered and hits[0].article in exp
-                okk = answered and any(h.article in exp for h in hits)
+                doc = item.get("doc_number")  # cùng số Điều ở văn bản khác không được tính là đúng
+
+                def right(h, exp=exp, doc=doc) -> bool:
+                    return h.article in exp and (doc is None or h.doc_number == doc)
+
+                ok1 = answered and right(hits[0])
+                okk = answered and any(right(h) for h in hits)
                 stats["hit1"] += ok1
                 stats["hit_k"] += okk
                 stats["answered_in"] += answered
