@@ -62,8 +62,10 @@ def handle_chat(
             log.warning("LLM lỗi: %s", exc)
             raise ApiError(502, "llm_error", "Không tạo được câu trả lời lúc này, vui lòng thử lại.") from exc
         conn.execute(
-            "INSERT INTO request_log (tenant_id, session_id, status, latency_ms) VALUES (%s, %s, %s, %s)",
-            (tenant_id, session_id, result.status, int((time.perf_counter() - started) * 1000)),
+            "INSERT INTO request_log (id, tenant_id, session_id, status, latency_ms) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (result.request_id, tenant_id, session_id, result.status,
+             int((time.perf_counter() - started) * 1000)),
         )
     payload = asdict(result)
     payload["as_of"] = result.as_of.isoformat()
@@ -87,12 +89,14 @@ def _result_payload(result) -> dict:
     return payload
 
 
-def _log_request(tenant_id: str, session_id: str | None, status: str, started: float) -> None:
+def _log_request(request_id: str, tenant_id: str, session_id: str | None, status: str,
+                 started: float) -> None:
     try:
         with connect(tenant_id) as conn:
             conn.execute(
-                "INSERT INTO request_log (tenant_id, session_id, status, latency_ms) VALUES (%s, %s, %s, %s)",
-                (tenant_id, session_id, status, int((time.perf_counter() - started) * 1000)))
+                "INSERT INTO request_log (id, tenant_id, session_id, status, latency_ms) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (request_id, tenant_id, session_id, status, int((time.perf_counter() - started) * 1000)))
     except Exception:  # ghi nhật ký không được làm hỏng luồng trả lời
         log.exception("Không ghi được request_log")
 
@@ -157,4 +161,4 @@ def run_stream(plan: StreamPlan, provider: LLMProvider) -> Iterator[bytes]:
         status = result.status
         yield sse("final", _result_payload(result))
     finally:  # chạy cả khi client ngắt kết nối giữa chừng
-        _log_request(plan.tenant_id, plan.session_id, status, plan.started)
+        _log_request(prepared.result.request_id, plan.tenant_id, plan.session_id, status, plan.started)

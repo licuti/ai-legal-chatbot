@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Giao diện
+- Widget: câu trả lời đọc từ đầu (trước đây tự cuộn xuống cuối), trình bày khoản/điểm, bấm số trích dẫn để mở điều luật, câu hỏi gợi ý theo lĩnh vực, giữ hội thoại trong tab, nút đánh giá, sao chép, dừng, thử lại; toàn màn hình trên điện thoại. Hiện đúng câu miễn trừ và kênh liên hệ của tenant.
+- Dashboard: chia bốn mục, danh sách việc cần thiết lập, biểu đồ và tỷ lệ hữu ích, công cụ tạo mã nhúng có xem trước.
+- `POST /v1/widget/feedback` và migration `0003_feedback.sql` (**chạy `python -m app.migrate --grants` trước khi khởi động mã mới**).
+
 ### Data
 - Bộ luật Lao động nạp thành ba phiên bản theo thời gian (`python -m ingest.consolidate`, `ingest/amendments/45-2019-qh14.json`): sửa Điều 59, 61, 154 từ 01/01/2026 và Điều 139 (nghỉ thai sản 07 tháng khi sinh con thứ hai) từ 01/7/2026 (ADR 0009).
 

@@ -4,6 +4,7 @@ GRANT USAGE ON SCHEMA public TO legal_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO legal_app;
 GRANT INSERT, UPDATE ON api_keys TO legal_app;
 GRANT INSERT ON request_log TO legal_app;
+GRANT UPDATE (feedback, feedback_reason) ON request_log TO legal_app;
 GRANT UPDATE ON tenant_configs TO legal_app;
 GRANT INSERT, DELETE ON tenant_fields, tenant_origins TO legal_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO legal_app;

@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import FileResponse, StreamingResponse
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field
 from app import widget_token
 from app.api.chat import SSE_HEADERS, get_llm
 from app.auth import bearer_token, lookup_key
+from app.chat import DEFAULT_DISCLAIMER
 from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
@@ -26,6 +28,7 @@ from app.llm import LLMProvider
 from app.origins import normalize_origin
 from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 from app.service import begin_stream, handle_chat, run_stream
+from app.suggestions import suggestions_for
 
 router = APIRouter(tags=["widget"])
 
@@ -40,6 +43,12 @@ class SessionRequest(BaseModel):
 class WidgetChatRequest(BaseModel):
     question: str = Field(min_length=1)
     as_of: date | None = None
+
+
+class FeedbackRequest(BaseModel):
+    request_id: uuid.UUID
+    helpful: bool
+    reason: Literal["incorrect", "incomplete", "unclear", "other"] | None = None
 
 
 def _request_origin(origin: str | None) -> str:
@@ -72,6 +81,12 @@ def create_session(
     with connect(principal.tenant_id) as conn:
         allowed = {r["origin"] for r in conn.execute(
             "SELECT origin FROM tenant_origins WHERE tenant_id = %s", (principal.tenant_id,)).fetchall()}
+        config = conn.execute("SELECT disclaimer FROM tenant_configs WHERE tenant_id = %s",
+                              (principal.tenant_id,)).fetchone() or {}
+        fields = [r["code"] for r in conn.execute(
+            "SELECT f.code FROM tenant_fields tf JOIN fields f ON f.code = tf.field_code "
+            "WHERE tf.tenant_id = %s AND f.status <> 'not_available' ORDER BY f.code DESC",
+            (principal.tenant_id,))]
     if request_origin not in {normalize_origin(o) for o in allowed}:
         raise ApiError(403, "origin_not_allowed", "Domain này chưa được đăng ký để nhúng widget.")
 
@@ -79,7 +94,9 @@ def create_session(
     session_id = (body.session_id if body and body.session_id else uuid.uuid4().hex)
     token = widget_token.issue(principal.tenant_id, principal.key_id, request_origin, session_id,
                                settings.widget_token_ttl_seconds)
-    return {"token": token, "session_id": session_id, "expires_in": settings.widget_token_ttl_seconds}
+    return {"token": token, "session_id": session_id, "expires_in": settings.widget_token_ttl_seconds,
+            "disclaimer": config.get("disclaimer") or DEFAULT_DISCLAIMER,
+            "suggestions": suggestions_for(fields)}
 
 
 def _widget_session(authorization: str | None, origin: str | None, settings: Settings,
@@ -126,3 +143,24 @@ def widget_chat_stream(
     plan = begin_stream(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
                         as_of=body.as_of, settings=settings)
     return StreamingResponse(run_stream(plan, provider), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+@router.post("/v1/widget/feedback")
+def widget_feedback(
+    body: FeedbackRequest,
+    authorization: str | None = Header(default=None),
+    origin: str | None = Header(default=None),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> dict:
+    """Đánh giá một câu trả lời của chính phiên này; gửi lại thì ghi đè. Không nhận nội dung tự do."""
+    session = _widget_session(authorization, origin, settings, limiter)
+    with connect(session.tenant_id) as conn:
+        updated = conn.execute(
+            "UPDATE request_log SET feedback = %s, feedback_reason = %s "
+            "WHERE id = %s AND tenant_id = %s AND session_id = %s",
+            (1 if body.helpful else -1, None if body.helpful else body.reason,
+             body.request_id, session.tenant_id, session.session_id)).rowcount
+    if not updated:
+        raise ApiError(404, "answer_not_found", "Không tìm thấy câu trả lời cần đánh giá.")
+    return {"ok": True}

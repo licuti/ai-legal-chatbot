@@ -1,3 +1,6 @@
+import json
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -134,3 +137,58 @@ def test_widget_js_is_served(client):
     r = client.get("/widget.js")
     assert r.status_code == 200 and "javascript" in r.headers["content-type"]
     assert "/v1/widget/session" in r.text
+
+
+def test_session_returns_disclaimer_and_suggestions(client, tenant, conn):
+    body = _session(client, tenant["pk"]).json()
+    assert "tham khảo" in body["disclaimer"]
+    assert body["suggestions"] and not any("bảo hiểm" in q.lower() for q in body["suggestions"])  # chỉ bật lao động
+    conn.execute("UPDATE tenant_configs SET disclaimer = 'Câu riêng của tenant.'")
+    assert _session(client, tenant["pk"]).json()["disclaimer"] == "Câu riêng của tenant."
+
+
+def test_suggestions_interleave_fields():
+    from app.suggestions import MAX_SUGGESTIONS, suggestions_for
+
+    both = suggestions_for(["lao_dong", "bao_hiem_xa_hoi"])
+    assert len(both) == MAX_SUGGESTIONS == len(set(both))
+    assert both[1] == suggestions_for(["bao_hiem_xa_hoi"])[0]
+    assert suggestions_for([]) == [] == suggestions_for(["dat_dai"])
+
+
+def _feedback(client, token, request_id, origin=ORIGIN, **body):
+    return client.post("/v1/widget/feedback", json={"request_id": request_id, **body},
+                       headers={"Authorization": f"Bearer {token}", "Origin": origin})
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_feedback_is_saved_and_can_be_changed(client, tenant, conn, stream):
+    token = _session(client, tenant["pk"]).json()["token"]
+    if stream:
+        r = client.post("/v1/widget/chat/stream", json={"question": "Điều kiện thành lập câu lạc bộ là gì?"},
+                        headers={"Authorization": f"Bearer {token}", "Origin": ORIGIN})
+        rid = json.loads(r.text.split("event: final\ndata: ")[1].split("\n")[0])["request_id"]
+    else:
+        rid = _chat(client, token).json()["request_id"]
+    assert _feedback(client, token, rid, helpful=False, reason="incomplete").status_code == 200
+    row = conn.execute("SELECT feedback, feedback_reason FROM request_log WHERE id = %s", (rid,)).fetchone()
+    assert row == {"feedback": -1, "feedback_reason": "incomplete"}
+    assert _feedback(client, token, rid, helpful=True, reason="incorrect").status_code == 200
+    row = conn.execute("SELECT feedback, feedback_reason FROM request_log WHERE id = %s", (rid,)).fetchone()
+    assert row == {"feedback": 1, "feedback_reason": None}
+    usage = client.get("/v1/tenant/usage", headers={"Authorization": f"Bearer {tenant['sk']}"}).json()["rows"]
+    assert usage[0]["helpful"] == 1 and usage[0]["unhelpful"] == 0
+
+
+def test_feedback_only_for_own_session(client, tenant, conn):
+    mine, other = (_session(client, tenant["pk"], session_id=s).json()["token"] for s in ("a", "b"))
+    rid = _chat(client, mine).json()["request_id"]
+    r = _feedback(client, other, rid, helpful=False)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "answer_not_found"
+    assert _feedback(client, mine, rid, helpful=False, reason="noi dung tu do").status_code == 422
+    assert _feedback(client, "sai", rid, helpful=True).status_code == 401
+    assert conn.execute("SELECT feedback FROM request_log").fetchone()["feedback"] is None
+
+
+def test_widget_js_never_injects_html(client):
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", client.get("/widget.js").text)

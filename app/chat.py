@@ -44,6 +44,7 @@ class TenantContext:
     handoff: dict
     fields: list[str]
     field_status: dict[str, str]
+    field_names: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -69,12 +70,13 @@ def load_tenant_context(conn: psycopg.Connection, tenant_id: str) -> TenantConte
     cfg = conn.execute("SELECT tone, disclaimer, handoff FROM tenant_configs WHERE tenant_id = %s",
                        (tenant_id,)).fetchone() or {}
     rows = conn.execute(
-        "SELECT f.code, f.status FROM tenant_fields tf JOIN fields f ON f.code = tf.field_code "
+        "SELECT f.code, f.name, f.status FROM tenant_fields tf JOIN fields f ON f.code = tf.field_code "
         "WHERE tf.tenant_id = %s AND f.status <> 'not_available'", (tenant_id,)).fetchall()
     return TenantContext(
         id=str(t["id"]), name=t["name"], tone=cfg.get("tone", "lịch sự, rõ ràng, dễ hiểu"),
         disclaimer=cfg.get("disclaimer"), handoff=cfg.get("handoff") or {},
         fields=[r["code"] for r in rows], field_status={r["code"]: r["status"] for r in rows},
+        field_names={r["code"]: r["name"] for r in rows},
     )
 
 
@@ -182,7 +184,8 @@ def finalize_answer(prepared: Prepared, raw: str) -> ChatResult:
     used_fields = {f for n in cited for f in hits[n - 1].fields}
     for f in sorted(used_fields):
         if tenant.field_status.get(f) == "experimental":
-            result.warnings.append(f"Lĩnh vực '{f}' đang ở mức thử nghiệm, chưa được luật sư xác nhận.")
+            name = tenant.field_names.get(f, f)
+            result.warnings.append(f"Lĩnh vực '{name}' đang ở mức thử nghiệm, chưa được luật sư xác nhận.")
     if any(hits[n - 1].source_quality == "ocr_unverified" for n in cited):
         result.warnings.append("Một số nguồn trích dẫn lấy từ bản quét chưa được đối chiếu.")
     return result

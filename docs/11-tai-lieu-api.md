@@ -88,16 +88,17 @@ trình duyệt không hỗ trợ đọc luồng.
 <script src="https://API/widget.js" data-key="pk_live_..." async></script>
 ```
 
-Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`.
+Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`, `data-suggestions` (câu gợi ý, ngăn cách bằng `|`; `off` để tắt), `data-history="off"` (không giữ hội thoại khi chuyển trang). Mục Widget trong `/dashboard` tạo sẵn mã nhúng này.
 
 Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực tiếp nếu tự viết giao diện):
 
-1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in"}`. Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
+1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in", "disclaimer", "suggestions"}`. Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
 2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "..."}`. Phản hồi giống `/v1/chat`.
+3. `POST /v1/widget/feedback` — cùng token, body `{"request_id": "...", "helpful": false, "reason": "incomplete"}`. `reason` tùy chọn: `incorrect | incomplete | unclear | other`. Chỉ đánh giá được câu trả lời của chính phiên đó (`404 answer_not_found`); gửi lại thì ghi đè.
 
 Lỗi riêng: `403 origin_not_allowed | origin_required | origin_mismatch`, `401 invalid_session` (token hết hạn: xin lại token mới).
 
-Widget lưu mã phiên ẩn danh trong `localStorage`; **không** lưu nội dung hội thoại. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
+Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại chỉ nằm trong `sessionStorage` của tab đó (tối đa 20 lượt, mất khi đóng tab hoặc bấm "Cuộc trò chuyện mới"), không gửi về máy chủ. Mỗi câu hỏi vẫn được trả lời độc lập, chatbot chưa dùng câu trước làm ngữ cảnh. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
 
 ## 4. Quản lý tenant (khóa `sk_`)
 
@@ -114,12 +115,12 @@ Widget lưu mã phiên ẩn danh trong `localStorage`; **không** lưu nội dun
 | `GET /v1/tenant/keys` | Danh sách khóa (tiền tố, loại, nhãn, lần dùng gần nhất; không có khóa đầy đủ) |
 | `POST /v1/tenant/keys` | Tạo khóa `{"kind": "pk"|"sk", "label": "..."}`; khóa đầy đủ chỉ hiện một lần |
 | `DELETE /v1/tenant/keys/{id}` | Thu hồi khóa (không thu hồi được khóa đang dùng để gọi) |
-| `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình |
+| `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình, số đánh giá `helpful` / `unhelpful` |
 
 Bạn chỉ chỉnh được phong thái, câu miễn trừ, kênh chuyển người thật, lĩnh vực và domain. Quy tắc nền tảng (chỉ trả lời dựa trên nguồn, bắt buộc trích dẫn, không bịa) không thay đổi được theo tenant — xem `docs/adr/0004`.
 
 ## 5. Giới hạn và quyền riêng tư
 
 - Giới hạn mặc định: 60 yêu cầu/phút cho mỗi khóa `sk_` hoặc mỗi phiên widget, 600/phút cho cả tenant. Vượt quá trả `429` kèm `Retry-After`.
-- Nhật ký yêu cầu chỉ lưu: tenant, mã phiên, trạng thái, độ trễ, thời điểm. **Không lưu nội dung câu hỏi hay câu trả lời** (xem `docs/05`).
+- Nhật ký yêu cầu chỉ lưu: tenant, mã phiên, trạng thái, độ trễ, thời điểm, đánh giá của người hỏi (hữu ích hay không, mã lý do). **Không lưu nội dung câu hỏi hay câu trả lời** (xem `docs/05`).
 - Khóa `pk_` nằm trong mã nguồn trang web nên ai cũng đọc được; Origin chỉ ngăn nhúng trái phép từ trình duyệt. Lớp chống lạm dụng chính là giới hạn tốc độ; hãy thu hồi khóa nếu thấy dùng bất thường.

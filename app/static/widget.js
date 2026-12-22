@@ -1,7 +1,9 @@
 /*! Widget hỏi đáp pháp luật. Nhúng:
  *  <script src="https://API/widget.js" data-key="pk_live_..." async></script>
- *  Tùy chọn: data-api (mặc định cùng máy chủ với widget.js), data-title, data-color, data-position="left|right",
- *            data-placeholder, data-welcome.
+ *  Tùy chọn: data-api (mặc định cùng máy chủ với widget.js), data-title, data-color (#rgb hoặc #rrggbb),
+ *            data-position="left|right", data-placeholder, data-welcome,
+ *            data-suggestions="Câu 1|Câu 2" (thay câu gợi ý mặc định; "off" để tắt),
+ *            data-history="off" (không giữ hội thoại khi chuyển trang).
  */
 (function () {
   'use strict';
@@ -11,57 +13,129 @@
   if (key.indexOf('pk_') !== 0) { console.error('[legal-widget] Thiếu data-key (khóa công khai pk_...)'); return; }
   window.__legalWidgetLoaded = true;
 
-  var api = (script.getAttribute('data-api') || new URL(script.src, location.href).origin).replace(/\/+$/, '');
-  var title = script.getAttribute('data-title') || 'Hỏi đáp pháp luật';
-  var color = /^#[0-9a-fA-F]{3,8}$/.test(script.getAttribute('data-color') || '') ? script.getAttribute('data-color') : '#1a56db';
-  var side = script.getAttribute('data-position') === 'left' ? 'left' : 'right';
-  var placeholder = script.getAttribute('data-placeholder') || 'Nhập câu hỏi của bạn...';
-  var welcome = script.getAttribute('data-welcome') ||
-    'Xin chào! Mình có thể giúp tra cứu quy định pháp luật. Thông tin chỉ mang tính tham khảo.';
-  var MAX_LEN = 2000;
+  function attr(name, fallback) { return script.getAttribute('data-' + name) || fallback; }
+  var api = attr('api', new URL(script.src, location.href).origin).replace(/\/+$/, '');
+  var title = attr('title', 'Hỏi đáp pháp luật');
+  var color = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(attr('color', '')) ? attr('color') : '#1a56db';
+  var side = attr('position') === 'left' ? 'left' : 'right';
+  var placeholder = attr('placeholder', 'Nhập câu hỏi của bạn...');
+  var welcome = attr('welcome',
+    'Xin chào! Mình giúp tra cứu quy định pháp luật và chỉ rõ điều luật làm căn cứ. Bạn muốn hỏi gì?');
+  var customSuggestions = attr('suggestions', '');
+  var keepHistory = attr('history') !== 'off';
+  var MAX_LEN = 2000, MAX_TURNS = 20;
+  var DEFAULT_DISCLAIMER = 'Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.';
 
-  var store = {
-    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } }
-  };
+  // ---------- Màu: chữ trên nền màu thương hiệu và chữ màu thương hiệu trên nền trắng đều phải đọc được ----------
+  function luminance(hex) {
+    var h = hex.slice(1);
+    if (h.length === 3) h = h.replace(/./g, '$&$&');
+    var c = [0, 2, 4].map(function (i) {
+      var v = parseInt(h.substr(i, 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  var whiteContrast = 1.05 / (luminance(color) + 0.05);
+  var onColor = whiteContrast >= 4.5 ? '#fff' : '#111827';
+  var inkColor = whiteContrast >= 4.5 ? color : '#1f2937';
+
+  // ---------- Lưu trữ: mã phiên ở localStorage; hội thoại chỉ ở sessionStorage (mất khi đóng tab) ----------
+  function storage(kind) {
+    return {
+      get: function (k) { try { return window[kind].getItem(k); } catch (e) { return null; } },
+      set: function (k, v) { try { window[kind].setItem(k, v); } catch (e) { /* bỏ qua */ } },
+      del: function (k) { try { window[kind].removeItem(k); } catch (e) { /* bỏ qua */ } }
+    };
+  }
+  var local = storage('localStorage'), tab = storage('sessionStorage');
   var SID_KEY = 'legal_widget_sid_' + key.slice(0, 20);
-  var sessionId = store.get(SID_KEY) || null;
-  var token = null, tokenExp = 0, busy = false;
+  var HISTORY_KEY = 'legal_widget_history_' + key.slice(0, 20);
+  var sessionId = local.get(SID_KEY) || null;
+  var token = null, tokenExp = 0, tokenRequest = null, config = null;
+  var turns = [], current = null;
 
+  function saveTurns() {
+    if (keepHistory) tab.set(HISTORY_KEY, JSON.stringify(turns.slice(-MAX_TURNS)));
+  }
+  function loadTurns() {
+    if (!keepHistory) return [];
+    try {
+      var saved = JSON.parse(tab.get(HISTORY_KEY) || '[]');
+      return Array.isArray(saved) ? saved.filter(function (t) {
+        return t && typeof t.q === 'string' && t.r && typeof t.r.answer === 'string';
+      }) : [];
+    } catch (e) { return []; }
+  }
+
+  // ---------- DOM ----------
   function el(tag, props, children) {
     var n = document.createElement(tag);
     Object.keys(props || {}).forEach(function (p) {
       if (p === 'class') n.className = props[p];
       else if (p === 'text') n.textContent = props[p];
+      else if (p === 'click') n.addEventListener('click', props[p]);
       else n.setAttribute(p, props[p]);
     });
     (children || []).forEach(function (c) { if (c) n.appendChild(c); });
     return n;
   }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
 
+  var ICONS = {
+    chat: 'M4 5h16v11H9l-5 4z M8 9h8 M8 12h5',
+    close: 'M6 6l12 12 M18 6L6 18',
+    down: 'M6 9l6 6 6-6',
+    fresh: 'M12 5v14 M5 12h14',
+    send: 'M12 19V5 M6 11l6-6 6 6',
+    stop: 'M7 7h10v10H7z',
+    copy: 'M9 9h10v11H9z M15 9V4H5v11h4',
+    up: 'M7 11v9H4v-9z M7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.700 10H19l-1.500 10H7',
+    thumbDown: 'M7 13V4H4v9z M7 13l4 7c1.500 0 2.500-1 2.200-2.600L12.700 14H19L17.500 4H7'
+  };
+  function icon(name) {
+    var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', ICONS[name]); s.appendChild(p); return s;
+  }
+  function iconButton(cls, name, label, onClick) {
+    return el('button', { class: cls, type: 'button', 'aria-label': label, title: label, click: onClick }, [icon(name)]);
+  }
+
+  // ---------- Gọi API ----------
   function apiError(res, body) {
     var e = new Error((body && body.error && body.error.message) || ('Lỗi ' + res.status));
     e.status = res.status; e.code = body && body.error && body.error.code; return e;
   }
-
-  function post(path, bearer, payload) {
+  function request(path, bearer, payload, signal) {
     return fetch(api + path, {
-      method: 'POST',
+      method: 'POST', signal: signal,
       headers: { 'Authorization': 'Bearer ' + bearer, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).then(function (res) {
-      return res.json().catch(function () { return null; }).then(function (body) {
-        if (!res.ok) throw apiError(res, body);
-        return body;
-      });
+      if (res.ok) return res;
+      return res.json().catch(function () { return null; }).then(function (body) { throw apiError(res, body); });
     });
   }
 
   function ensureToken(force) {
     if (!force && token && Date.now() < tokenExp - 30000) return Promise.resolve(token);
-    return post('/v1/widget/session', key, sessionId ? { session_id: sessionId } : {}).then(function (r) {
-      token = r.token; sessionId = r.session_id; tokenExp = Date.now() + r.expires_in * 1000;
-      store.set(SID_KEY, sessionId); return token;
+    if (tokenRequest) return tokenRequest;
+    tokenRequest = request('/v1/widget/session', key, sessionId ? { session_id: sessionId } : {})
+      .then(function (res) { return res.json(); })
+      .then(function (r) {
+        token = r.token; sessionId = r.session_id; tokenExp = Date.now() + r.expires_in * 1000; config = r;
+        local.set(SID_KEY, sessionId); return token;
+      });
+    var done = function () { tokenRequest = null; };
+    tokenRequest.then(done, done);
+    return tokenRequest;
+  }
+  function authed(path, payload, signal) {
+    function send() { return request(path, token, payload, signal); }
+    return ensureToken(false).then(send).catch(function (e) {
+      if (e.status === 401) return ensureToken(true).then(send);  // token hết hạn: xin lại một lần
+      throw e;
     });
   }
 
@@ -93,125 +167,412 @@
     }
     return pump();
   }
-
-  function postStream(path, bearer, payload, onDelta) {
-    return fetch(api + path, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + bearer, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(function (res) {
-      if (!res.ok) {
-        return res.json().catch(function () { return null; }).then(function (body) { throw apiError(res, body); });
-      }
+  function ask(question, onDelta, signal) {
+    return authed('/v1/widget/chat/stream', { question: question }, signal).then(function (res) {
       if (!res.body || !res.body.getReader || typeof TextDecoder === 'undefined') return res.json();
       return readStream(res, onDelta);
     });
   }
 
-  function ask(question, onDelta) {
-    function send() { return postStream('/v1/widget/chat/stream', token, { question: question }, onDelta); }
-    return ensureToken(false).then(send).catch(function (e) {
-      if (e.status === 401) return ensureToken(true).then(send);  // token hết hạn: xin lại một lần
-      throw e;
+  // ---------- Trình bày câu trả lời: tập con Markdown, luôn dựng bằng nút DOM (không chèn HTML) ----------
+  // onCite(n) trả về nút trích dẫn cho dấu [n]; không có thì hiện số mờ (lúc đang phát luồng).
+  function inline(parent, text, onCite) {
+    text.split(/(\*\*[^*]+\*\*|\[\d{1,2}\])/).forEach(function (part) {
+      var m;
+      if (!part) return;
+      if ((m = /^\*\*([^*]+)\*\*$/.exec(part))) inline(parent.appendChild(el('strong')), m[1], onCite);
+      else if ((m = /^\[(\d{1,2})\]$/.exec(part))) {
+        parent.appendChild((onCite && onCite(Number(m[1]))) || el('span', { class: 'mark', text: m[1] }));
+      } else parent.appendChild(document.createTextNode(part));
+    });
+  }
+  function renderText(box, text, onCite) {
+    clear(box);
+    text.split('\n').forEach(function (raw) {
+      var line = raw.trim(), m;
+      if (!line || /^([-*_])\1{2,}$/.test(line)) return;
+      if ((m = /^#{1,6}\s+(.*)$/.exec(line))) { inline(box.appendChild(el('p', { class: 'h' })), m[1], onCite); return; }
+      // Giữ nguyên số khoản / chữ điểm như trong văn bản luật thay vì để trình duyệt đánh số lại.
+      m = /^([-*•]|\d{1,2}[.)]|[a-zđ]\))\s+(.*)$/.exec(line);
+      if (m) {
+        var bullet = /^[-*•]$/.test(m[1]), sub = /^[a-zđ]\)$/.test(m[1]) || /^\s{2,}/.test(raw);
+        var body = el('span', { class: 'lb' });
+        inline(body, m[2], onCite);
+        box.appendChild(el('div', { class: 'li' + (sub ? ' sub' : '') }, [el('span', { class: 'ln', text: bullet ? '•' : m[1] }), body]));
+        return;
+      }
+      inline(box.appendChild(el('p')), line, onCite);
     });
   }
 
   // ---------- Giao diện (Shadow DOM để không đụng CSS của trang chủ) ----------
+  var css = [
+    ':host{all:initial}',
+    '*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
+    'button{font:inherit;color:inherit;cursor:pointer}',
+    'svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}',
+    'button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid ' + inkColor + ';outline-offset:2px}',
+    '.btn{position:fixed;bottom:20px;' + side + ':20px;width:56px;height:56px;border-radius:50%;border:0;display:grid;place-items:center;' +
+      'background:' + color + ';color:' + onColor + ';box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:2147483646}',
+    '.btn svg{width:26px;height:26px}',
+    '.panel{position:fixed;bottom:88px;' + side + ':20px;width:400px;max-width:calc(100vw - 24px);height:640px;' +
+      'max-height:calc(100vh - 108px);background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.28);' +
+      'display:none;flex-direction:column;overflow:hidden;z-index:2147483647;color:#1f2937;font-size:15px;line-height:1.55}',
+    '.panel.open{display:flex}',
+    '.head{background:' + color + ';color:' + onColor + ';padding:6px 6px 6px 16px;font-weight:600;font-size:16px;display:flex;align-items:center}',
+    '.head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.head button{background:none;border:0;width:44px;height:44px;display:grid;place-items:center;border-radius:8px}',
+    '.head button:hover{background:rgba(127,127,127,.25)}',
+    '.head button:focus-visible{outline-color:' + onColor + ';outline-offset:-4px}',
+    '.head button[hidden]{display:none}',
+    '.log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;background:#f3f4f6;position:relative}',
+    '.intro{margin:0 0 16px}.intro p{margin:0 0 12px}',
+    '.sug{display:flex;flex-direction:column;gap:8px}',
+    '.sug button{text-align:left;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;min-height:44px;color:' + inkColor + '}',
+    '.sug button:hover{border-color:' + inkColor + '}',
+    '.user{margin:0 0 12px auto;width:fit-content;max-width:85%;background:' + color + ';color:' + onColor + ';padding:9px 13px;border-radius:12px;' +
+      'white-space:pre-wrap;overflow-wrap:anywhere}',
+    '.bot{margin:0 0 20px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;overflow-wrap:anywhere}',
+    '.text p{margin:0 0 8px}.text>:last-child{margin-bottom:0}.text .h{font-weight:600;margin-top:12px}.text>.h:first-child{margin-top:0}',
+    '.li{display:flex;gap:8px;margin:0 0 6px}.li.sub{padding-left:18px}.ln{flex:none;min-width:16px;color:#4b5563}.lb{min-width:0}',
+    '.mark,.ref{font-size:12px;line-height:18px;font-weight:600;color:#6b7280;margin-left:2px}',
+    '.ref{display:inline-block;position:relative;min-width:20px;padding:0 5px;border:0;border-radius:5px;background:#e5e7eb;color:' + inkColor + ';text-align:center}',
+    '.ref::after{content:"";position:absolute;inset:-9px -5px}',
+    '.ref:hover{background:' + color + ';color:' + onColor + '}',
+    '.wait{display:flex;align-items:center;gap:10px;color:#4b5563}',
+    '.dots{display:flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:#6b7280;animation:p 1.2s infinite}',
+    '.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}',
+    '@keyframes p{0%,60%,100%{opacity:.25}30%{opacity:1}}',
+    '.sec{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:14px}',
+    '.sec h3{margin:0 0 2px;font-size:14px;font-weight:600}.sec .meta{color:#4b5563;font-size:13px;margin:0 0 6px}',
+    '.cite{border-radius:8px}.cite summary{display:flex;gap:8px;padding:8px 0;min-height:44px;cursor:pointer;list-style:none;align-items:flex-start}',
+    '.cite summary::-webkit-details-marker{display:none}',
+    '.cite summary svg{flex:none;width:16px;height:16px;margin:3px 0 0 auto;color:#6b7280;transition:transform .15s}.cite[open] summary svg{transform:rotate(180deg)}',
+    '.cite .n{flex:none;min-width:20px;height:20px;line-height:20px;margin-top:1px;border-radius:5px;background:#e5e7eb;text-align:center;font-size:12px;font-weight:600;color:' + inkColor + '}',
+    '.cite b{display:block;font-weight:600}.cite small{display:block;color:#4b5563;font-size:13px}',
+    '.cite .ex{margin:0 0 8px 28px;padding:10px 12px;background:#f9fafb;border-radius:8px;white-space:pre-wrap}',
+    '.cite.hit .n{background:' + color + ';color:' + onColor + '}',
+    '.note{margin-top:12px;font-size:13px;color:#78350f;background:#fef3c7;border-radius:8px;padding:8px 10px}',
+    '.hand{margin-top:12px;border:1px solid #f59e0b;border-radius:8px;padding:10px 12px;font-size:14px}.hand b{display:block}',
+    '.hand a{color:' + inkColor + '}.hand div{margin-top:4px}',
+    '.act{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:8px 0 -6px -8px;color:#4b5563;font-size:13px}',
+    '.act button{border:0;background:none;min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:8px}',
+    '.act button:hover{background:#f3f4f6}.act button[aria-pressed=true]{color:' + inkColor + ';background:#e5e7eb}',
+    '.act svg{width:18px;height:18px}.act span{margin-left:auto}',
+    '.why{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}.why p{flex-basis:100%;margin:0}',
+    '.pill{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 12px;min-height:44px;font-size:14px}',
+    '.pill:hover{border-color:#6b7280}.gap{margin-top:10px}',
+    '.foot{font-size:12px;line-height:1.4;color:#4b5563;padding:0 14px 10px;background:#fff}',
+    '.form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 8px;border-top:1px solid #e5e7eb;background:#fff}',
+    'textarea{flex:1;min-width:0;resize:none;height:44px;max-height:132px;border:1px solid #9ca3af;border-radius:8px;padding:10px 12px;font-size:15px;line-height:22px;color:#1f2937;background:#fff}',
+    'textarea::placeholder{color:#6b7280}textarea:focus{outline:2px solid ' + inkColor + ';outline-offset:-1px}',
+    '.send{flex:none;width:44px;height:44px;border:0;border-radius:8px;background:' + color + ';color:' + onColor + ';display:grid;place-items:center}',
+    '.send[disabled]{background:#e5e7eb;color:#6b7280;cursor:default}',
+    '.count{font-size:12px;color:#4b5563;padding:0 14px 4px;background:#fff}.count[hidden]{display:none}',
+    '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}',
+    // Điện thoại: chiếm trọn màn hình; chữ ô nhập 16px để iOS không tự phóng to.
+    '@media(max-width:480px){.panel{inset:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0}' +
+      '.panel.open~.btn{display:none}textarea{font-size:16px}.head{padding-top:max(6px,env(safe-area-inset-top))}' +
+      '.foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}}',
+    '@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}'
+  ].join('');
+
   var host = el('div', { id: 'legal-widget-host' });
   var root = host.attachShadow({ mode: 'open' });
-  var css = el('style', { text:
-    ':host{all:initial}' +
-    '*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
-    '.btn{position:fixed;bottom:20px;' + side + ':20px;width:56px;height:56px;border-radius:50%;border:0;' +
-      'background:' + color + ';color:#fff;font-size:26px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:2147483646}' +
-    '.panel{position:fixed;bottom:88px;' + side + ':20px;width:360px;max-width:calc(100vw - 24px);height:520px;' +
-      'max-height:calc(100vh - 110px);background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.28);' +
-      'display:none;flex-direction:column;overflow:hidden;z-index:2147483647;color:#1f2937}' +
-    '.panel.open{display:flex}' +
-    '.head{background:' + color + ';color:#fff;padding:12px 14px;font-weight:600;display:flex;justify-content:space-between;align-items:center}' +
-    '.close{background:none;border:0;color:#fff;font-size:20px;cursor:pointer}' +
-    '.log{flex:1;overflow-y:auto;padding:12px;background:#f3f4f6}' +
-    '.msg{max-width:88%;margin:0 0 10px;padding:9px 12px;border-radius:10px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}' +
-    '.user{margin-left:auto;background:' + color + ';color:#fff}' +
-    '.bot{background:#fff;border:1px solid #e5e7eb}' +
-    '.note{font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:6px 8px;margin-top:6px}' +
-    '.cites{margin-top:8px;font-size:12px}.cites summary{cursor:pointer;color:' + color + '}' +
-    '.cite{margin:6px 0;padding:6px 8px;background:#f9fafb;border-radius:6px}.cite b{display:block}' +
-    '.foot{font-size:11px;color:#6b7280;padding:6px 12px;border-top:1px solid #e5e7eb;background:#fff}' +
-    '.form{display:flex;gap:8px;padding:10px;border-top:1px solid #e5e7eb;background:#fff}' +
-    'textarea{flex:1;resize:none;height:42px;border:1px solid #d1d5db;border-radius:8px;padding:8px;font-size:14px}' +
-    '.send{border:0;border-radius:8px;background:' + color + ';color:#fff;padding:0 14px;cursor:pointer}' +
-    '.send[disabled]{opacity:.5;cursor:default}'
-  });
-
-  var log = el('div', { class: 'log', role: 'log', 'aria-live': 'polite' });
-  var input = el('textarea', { placeholder: placeholder, 'aria-label': 'Câu hỏi', maxlength: String(MAX_LEN) });
-  var sendBtn = el('button', { class: 'send', type: 'button', text: 'Gửi' });
-  var footer = el('div', { class: 'foot', text: 'Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.' });
-  var closeBtn = el('button', { class: 'close', type: 'button', 'aria-label': 'Đóng', text: '×' });
+  var log = el('div', { class: 'log', tabindex: '-1' });
+  var status = el('div', { class: 'sr', role: 'status' });
+  var input = el('textarea', { rows: '1', placeholder: placeholder, 'aria-label': 'Câu hỏi', maxlength: String(MAX_LEN) });
+  var count = el('div', { class: 'count', hidden: '' });
+  var sendBtn = iconButton('send', 'send', 'Gửi câu hỏi', function () { if (current) current.abort(); else submit(); });
+  var foot = el('div', { class: 'foot', text: DEFAULT_DISCLAIMER });
+  var freshBtn = iconButton('fresh', 'fresh', 'Cuộc trò chuyện mới', startOver);
   var panel = el('div', { class: 'panel', role: 'dialog', 'aria-label': title }, [
-    el('div', { class: 'head' }, [el('span', { text: title }), closeBtn]),
-    log, footer, el('div', { class: 'form' }, [input, sendBtn])
+    el('div', { class: 'head' }, [el('span', { text: title }), freshBtn, iconButton('close', 'close', 'Đóng', close)]),
+    log, status, el('div', { class: 'form' }, [input, sendBtn]), count, foot
   ]);
-  var toggle = el('button', { class: 'btn', type: 'button', 'aria-label': 'Mở hỏi đáp pháp luật', text: '💬' });
-  root.appendChild(css); root.appendChild(panel); root.appendChild(toggle);
+  var toggle = iconButton('btn', 'chat', 'Mở ' + title.charAt(0).toLowerCase() + title.slice(1), function () {
+    if (isOpen()) close(); else open();
+  });
+  toggle.setAttribute('aria-expanded', 'false');
+  root.appendChild(el('style', { text: css })); root.appendChild(panel); root.appendChild(toggle);
 
-  function scrollDown() { log.scrollTop = log.scrollHeight; }
-  function addMsg(text, who) {
-    var m = el('div', { class: 'msg ' + who, text: text }); log.appendChild(m); scrollDown(); return m;
+  function isOpen() { return panel.classList.contains('open'); }
+
+  // ---------- Màn hình chào ----------
+  var intro = null;
+  function suggestionList() {
+    if (customSuggestions === 'off') return [];
+    if (customSuggestions) return customSuggestions.split('|').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 6);
+    return (config && config.suggestions) || [];
+  }
+  function renderIntro() {
+    if (intro && intro.parentNode) log.removeChild(intro);
+    intro = el('div', { class: 'intro' }, [el('p', { text: welcome })]);
+    var list = turns.length || current ? [] : suggestionList();
+    if (list.length) {
+      intro.appendChild(el('div', { class: 'sug' }, list.map(function (q) {
+        return el('button', { type: 'button', text: q, click: function () { submit(q); } });
+      })));
+    }
+    log.insertBefore(intro, log.firstChild);
+    freshBtn.hidden = !turns.length && !current;
   }
 
-  function renderBot(r, target) {
-    var m = target || addMsg('', 'bot');
-    m.textContent = r.answer;
+  // ---------- Một lượt hỏi đáp ----------
+  function viDate(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
+
+  function contactLine(name, value) {
+    value = String(value);
+    var href = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? 'mailto:' + value
+      : /^\+?[\d\s().-]{8,20}$/.test(value) ? 'tel:' + value.replace(/[^\d+]/g, '')
+        : /^https?:\/\/\S+$/i.test(value) ? value : null;
+    var line = el('div', { text: name + ': ' });
+    line.appendChild(href ? el('a', { href: href, target: '_blank', rel: 'noopener noreferrer', text: value }) : document.createTextNode(value));
+    return line;
+  }
+
+  function citations(r) {
+    // Dấu [n] là số thứ tự nguồn lúc truy xuất; mảng citations xếp theo lần xuất hiện đầu tiên. Đánh số lại 1, 2, 3...
+    var order = [], items = [];
+    (r.answer.match(/\[\d{1,2}\]/g) || []).forEach(function (m) {
+      var n = Number(m.slice(1, -1)); if (order.indexOf(n) < 0) order.push(n);
+    });
+    (r.citations || []).forEach(function (c, i) {
+      var from = viDate(c.effective_from);
+      items.push(el('details', { class: 'cite' }, [
+        el('summary', {}, [
+          el('span', { class: 'n', text: String(i + 1) }),
+          el('span', {}, [el('b', { text: c.article }),
+            el('small', { text: c.document + ' (' + c.doc_number + ')' + (from ? ', hiệu lực từ ' + from : '') })]),
+          icon('down')]),
+        el('div', { class: 'ex', text: c.text_excerpt + (c.text_excerpt.length >= 400 ? '…' : '') })
+      ]));
+    });
+    function openCite(i) {
+      items.forEach(function (d, k) { d.classList.toggle('hit', k === i); });
+      items[i].open = true;
+      items[i].scrollIntoView({ block: 'nearest' });
+      items[i].firstChild.focus({ preventScroll: true });
+    }
+    return {
+      items: items,
+      button: function (n) {
+        var i = order.indexOf(n);
+        if (i < 0 || !items[i]) return null;
+        return el('button', { class: 'ref', type: 'button', text: String(i + 1),
+          'aria-label': 'Xem căn cứ ' + (i + 1) + ': ' + r.citations[i].article, click: function () { openCite(i); } });
+      },
+      plain: function (n) { return '[' + (order.indexOf(n) + 1) + ']'; }
+    };
+  }
+
+  function actions(turn, cites) {
+    var r = turn.r, said = el('span', { role: 'status' }), why = el('div', { class: 'why', hidden: '' });
+    var up, down;
+    function mark() {
+      up.setAttribute('aria-pressed', String(turn.vote === 1)); down.setAttribute('aria-pressed', String(turn.vote === -1));
+    }
+    function vote(value, reason) {
+      var before = turn.vote; turn.vote = value; mark();
+      return authed('/v1/widget/feedback', { request_id: r.request_id, helpful: value === 1, reason: reason || null })
+        .then(function () { said.textContent = 'Đã ghi nhận, cảm ơn bạn.'; saveTurns(); })
+        .catch(function () { turn.vote = before; mark(); said.textContent = 'Chưa gửi được đánh giá.'; });
+    }
+    up = iconButton('', 'up', 'Câu trả lời hữu ích', function () { why.style.display = 'none'; vote(1); });
+    down = iconButton('', 'thumbDown', 'Câu trả lời chưa tốt', function () { why.hidden = false; why.style.display = ''; vote(-1); });
+    var copy = iconButton('', 'copy', 'Sao chép câu trả lời', function () {
+      var text = r.answer.replace(/\*\*/g, '').replace(/^#{1,6}\s+/gm, '').replace(/\[(\d{1,2})\]/g, function (m, n) { return cites.plain(Number(n)); });
+      if (r.citations && r.citations.length) {
+        text += '\n\nCăn cứ pháp lý:\n' + r.citations.map(function (c, i) {
+          return '[' + (i + 1) + '] ' + c.article + ', ' + c.document + ' (' + c.doc_number + ')'; }).join('\n');
+      }
+      text += '\n\n' + (r.disclaimer || DEFAULT_DISCLAIMER);
+      var failed = function () { said.textContent = 'Trình duyệt không cho sao chép.'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { said.textContent = 'Đã sao chép.'; }, failed);
+      else failed();
+    });
+    why.appendChild(el('p', { text: 'Chưa tốt ở điểm nào?' }));
+    [['incorrect', 'Sai nội dung'], ['incomplete', 'Thiếu thông tin'], ['unclear', 'Khó hiểu'], ['other', 'Lý do khác']].forEach(function (o) {
+      why.appendChild(el('button', { class: 'pill', type: 'button', text: o[1], click: function () {
+        vote(-1, o[0]).then(function () { if (turn.vote === -1) why.style.display = 'none'; });
+      } }));
+    });
+    why.style.display = 'none';
+    mark();
+    return [el('div', { class: 'act' }, [copy, up, down, said]), why];
+  }
+
+  function renderAnswer(box, turn) {
+    var r = turn.r, cites = citations(r), text = el('div', { class: 'text' });
+    clear(box);
+    renderText(text, r.answer, cites.button);
+    box.appendChild(text);
+
+    if (r.clarifying_questions && r.clarifying_questions.length) {
+      box.appendChild(el('div', { class: 'sec' }, [el('h3', { text: 'Bạn cho biết thêm' })].concat(
+        r.clarifying_questions.map(function (q) { return el('div', { class: 'li' }, [el('span', { class: 'ln', text: '•' }), el('span', { class: 'lb', text: q })]); }))));
+    }
+    if (!cites.items.length) {
+      box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Viết lại câu hỏi', click: function () {
+        input.value = turn.q; resize(); input.focus();
+      } }));
+    }
     if (r.handoff && r.handoff.recommended) {
-      var ch = r.handoff.channel || {}, extra = Object.keys(ch).map(function (k) { return ch[k]; }).join(' · ');
-      m.appendChild(el('div', { class: 'note', text: 'Vụ việc này nên được người có chuyên môn tư vấn trực tiếp.' + (extra ? ' Liên hệ: ' + extra : '') }));
+      var channel = r.handoff.channel || {};
+      box.appendChild(el('div', { class: 'hand' }, [
+        el('b', { text: 'Nên hỏi trực tiếp người có chuyên môn' }),
+        el('div', { text: 'Vụ việc loại này có rủi ro cao, câu trả lời tự động không đủ để quyết định.' })
+      ].concat(Object.keys(channel).map(function (k) { return contactLine(k, channel[k]); }))));
     }
-    (r.warnings || []).forEach(function (w) { m.appendChild(el('div', { class: 'note', text: w })); });
-    if (r.citations && r.citations.length) {
-      var box = el('details', { class: 'cites' }, [el('summary', { text: 'Căn cứ pháp lý (' + r.citations.length + ')' })]);
-      r.citations.forEach(function (c) {
-        box.appendChild(el('div', { class: 'cite' }, [
-          el('b', { text: c.article + ' – ' + c.document + ' (' + c.doc_number + ')' }),
-          el('span', { text: c.text_excerpt + (c.text_excerpt.length >= 400 ? '…' : '') })
-        ]));
-      });
-      m.appendChild(box);
+    if (cites.items.length) {
+      box.appendChild(el('div', { class: 'sec' }, [
+        el('h3', { text: 'Căn cứ pháp lý' }),
+        el('p', { class: 'meta', text: 'Theo quy định áp dụng tại ngày ' + viDate(r.as_of) })
+      ].concat(cites.items)));
     }
-    scrollDown();
+    if (r.warnings && r.warnings.length) box.appendChild(el('div', { class: 'note', text: r.warnings.join(' ') }));
+    actions(turn, cites).forEach(function (n) { box.appendChild(n); });
   }
 
+  function renderError(box, question, e) {
+    clear(box);
+    box.appendChild(el('div', { text: friendly(e) }));
+    if (e.status !== 403 && e.status !== 422) {
+      box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Thử lại', click: function () {
+        if (current) return;
+        log.removeChild(box.previousSibling); log.removeChild(box); submit(question);
+      } }));
+    }
+  }
   function friendly(e) {
-    if (e.status === 429) return 'Bạn gửi hơi nhanh, vui lòng thử lại sau ít phút.';
-    if (e.status === 403) return 'Widget chưa được phép hoạt động trên trang này.';
+    if (e.name === 'AbortError') return 'Đã dừng trả lời.';
+    if (e.status === 429) return 'Bạn gửi hơi nhanh. Vui lòng chờ khoảng một phút rồi thử lại.';
+    if (e.status === 403) return 'Hộp hỏi đáp chưa được phép hoạt động trên trang này.';
     if (e.status === 422) return e.message;
+    if (!e.status) return 'Không kết nối được. Hãy kiểm tra mạng rồi thử lại.';
     return 'Hiện chưa trả lời được, vui lòng thử lại sau.';
   }
 
-  function submit() {
-    var q = input.value.trim();
-    if (!q || busy) return;
-    busy = true; sendBtn.disabled = true; input.value = '';
-    addMsg(q, 'user');
-    var bot = addMsg('Đang tra cứu...', 'bot'), streamed = '';
-    ask(q, function (text) { streamed += text; bot.textContent = streamed; scrollDown(); })
-      .then(function (r) { renderBot(r, bot); })
-      .catch(function (e) { bot.textContent = friendly(e); })
-      .then(function () { busy = false; sendBtn.disabled = false; input.focus(); });
+  function addQuestion(q) { return log.appendChild(el('div', { class: 'user', text: q })); }
+  function addAnswer() { return log.appendChild(el('div', { class: 'bot' })); }
+
+  function setBusy(controller) {
+    current = controller;
+    clear(sendBtn); sendBtn.appendChild(icon(controller ? 'stop' : 'send'));
+    var label = controller ? 'Dừng trả lời' : 'Gửi câu hỏi';
+    sendBtn.setAttribute('aria-label', label); sendBtn.title = label;
+    resize();
   }
 
-  function open() { panel.classList.add('open'); input.focus(); }
-  function close() { panel.classList.remove('open'); toggle.focus(); }
-  toggle.addEventListener('click', function () { panel.classList.contains('open') ? close() : open(); });
-  closeBtn.addEventListener('click', close);
-  sendBtn.addEventListener('click', submit);
-  input.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submit(); }
-    else if (ev.key === 'Escape') close();
-  });
+  function submit(text) {
+    var q = (typeof text === 'string' ? text : input.value).trim();
+    if (!q || current) return;
+    var controller = typeof AbortController === 'undefined' ? { abort: function () {} } : new AbortController();
+    if (typeof text !== 'string') input.value = '';
+    setBusy(controller);
+    renderIntro();
+    var question = addQuestion(q), box = addAnswer(), streamed = '', live = null, follow = true;
+    box.appendChild(el('div', { class: 'wait' }, [el('div', { class: 'dots' }, [el('i'), el('i'), el('i')]),
+      el('span', { text: 'Đang tra cứu văn bản luật…' })]));
+    status.textContent = 'Đang tra cứu văn bản luật';
 
-  addMsg(welcome, 'bot');
+    // Giữ câu hỏi ở đầu khung để đọc câu trả lời từ trên xuống; ngừng khi người dùng tự cuộn.
+    function release() { follow = false; }
+    function pin() { if (follow) log.scrollTop = question.offsetTop - 12; }
+    ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(function (ev) { log.addEventListener(ev, release, { passive: true }); });
+    pin();
+
+    ask(q, function (piece) {
+      streamed += piece;
+      if (!live) { clear(box); live = box.appendChild(el('div', { class: 'text' })); }
+      renderText(live, streamed); pin();
+    }, controller.signal).then(function (r) {
+      if (current !== controller) return;
+      var turn = { q: q, r: r, vote: 0 };
+      turns.push(turn); renderAnswer(box, turn); saveTurns();
+      if (r.disclaimer) foot.textContent = r.disclaimer;
+      status.textContent = 'Đã có câu trả lời';
+    }).catch(function (e) {
+      if (current !== controller) return;
+      renderError(box, q, e); status.textContent = friendly(e);
+    }).then(function () {
+      ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(function (ev) { log.removeEventListener(ev, release); });
+      if (current !== controller) return;
+      pin(); setBusy(null);
+      input.placeholder = 'Hỏi câu khác, nêu đủ tình huống...';  // mỗi câu được trả lời độc lập
+      if (isOpen() && !isPhone()) input.focus({ preventScroll: true });
+    });
+  }
+
+  function startOver() {
+    var running = current;
+    if (running) { setBusy(null); running.abort(); }
+    turns = []; tab.del(HISTORY_KEY); clear(log); intro = null; input.placeholder = placeholder;
+    renderIntro(); log.scrollTop = 0; input.focus();
+  }
+
+  function resize() {
+    input.style.height = '44px';
+    if (isOpen()) input.style.height = Math.min(132, input.scrollHeight + 2) + 'px';
+    sendBtn.disabled = !current && !input.value.trim();
+    var near = input.value.length > MAX_LEN * 0.8;
+    count.hidden = !near;
+    if (near) count.textContent = input.value.length + '/' + MAX_LEN + ' ký tự';
+  }
+
+  // ---------- Đóng mở ----------
+  function isPhone() { return window.matchMedia('(max-width:480px)').matches; }
+  // Bàn phím ảo che ô nhập trên iOS: co khung theo vùng nhìn thấy.
+  function fitViewport() {
+    var v = window.visualViewport, on = v && isPhone() && isOpen();
+    panel.style.height = on ? v.height + 'px' : '';
+    panel.style.top = on ? v.offsetTop + 'px' : '';
+    panel.style.bottom = on ? 'auto' : '';
+    if (isPhone()) panel.setAttribute('aria-modal', 'true'); else panel.removeAttribute('aria-modal');
+  }
+  function open() {
+    panel.classList.add('open'); toggle.setAttribute('aria-expanded', 'true');
+    clear(toggle); toggle.appendChild(icon('down'));
+    fitViewport(); resize();
+    if (isPhone()) log.focus(); else input.focus();
+    if (turns.length && !current) { var qs = log.querySelectorAll('.user'); if (qs.length) log.scrollTop = qs[qs.length - 1].offsetTop - 12; }
+    ensureToken(false).then(function () {
+      if (config.disclaimer) foot.textContent = config.disclaimer;
+      if (!turns.length && !current) renderIntro();
+    }).catch(function (e) {
+      if (!turns.length && !current && e.status === 403) {
+        renderIntro(); intro.appendChild(el('div', { class: 'note', text: friendly(e) }));
+      }
+    });
+  }
+  function close() {
+    panel.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false');
+    clear(toggle); toggle.appendChild(icon('chat')); fitViewport(); toggle.focus();
+  }
+  panel.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+    else if (ev.key === 'Tab' && isPhone()) {  // khung chiếm trọn màn hình: giữ tiêu điểm bên trong
+      var f = Array.prototype.filter.call(panel.querySelectorAll('button,summary,a,textarea'), function (n) { return !n.disabled && n.offsetParent; });
+      var at = root.activeElement;
+      if (ev.shiftKey && at === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
+      else if (!ev.shiftKey && at === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+    }
+  });
+  input.addEventListener('input', resize);
+  input.addEventListener('keydown', function (ev) {
+    // isComposing: bộ gõ tiếng Việt đang ghép chữ thì Enter chưa phải là gửi.
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fitViewport);
+    window.visualViewport.addEventListener('scroll', fitViewport);
+  }
+
+  turns = loadTurns();
+  renderIntro();
+  turns.forEach(function (t) { addQuestion(t.q); renderAnswer(addAnswer(), t); });
+  if (turns.length) input.placeholder = 'Hỏi câu khác, nêu đủ tình huống...';
+  resize();
   document.body.appendChild(host);
   window.LegalChatWidget = { open: open, close: close };
 })();

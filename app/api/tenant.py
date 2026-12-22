@@ -179,7 +179,9 @@ def usage(days: int = 30, principal: Principal = Depends(authenticate)) -> dict:
     days = max(1, min(days, 365))
     with connect(principal.tenant_id) as conn:
         rows = conn.execute(
-            "SELECT created_at::date AS day, status, count(*) AS n, round(avg(latency_ms))::int AS avg_ms "
+            "SELECT created_at::date AS day, status, count(*) AS n, round(avg(latency_ms))::int AS avg_ms, "
+            "count(*) FILTER (WHERE feedback = 1) AS helpful, "
+            "count(*) FILTER (WHERE feedback = -1) AS unhelpful "
             "FROM request_log WHERE tenant_id = %s AND created_at >= now() - make_interval(days => %s) "
             "GROUP BY 1, 2 ORDER BY 1, 2", (principal.tenant_id, days)).fetchall()
     return {"days": days, "rows": [{**r, "day": r["day"].isoformat()} for r in rows]}
