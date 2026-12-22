@@ -44,3 +44,10 @@ def test_anthropic_provider_requires_key():
 def test_output_limit_comes_from_settings(name):
     settings = Settings(llm_provider=name, llm_api_key="khoa-test", llm_model_answer="m", llm_max_tokens=3210)
     assert get_provider(settings)._payload(_req())["max_tokens"] == 3210
+
+
+@pytest.mark.parametrize("effort", ["", "low"])
+def test_reasoning_effort_is_sent_only_when_set(effort):
+    settings = Settings(llm_provider="openai", llm_api_key="khoa-test", llm_model_answer="m",
+                        llm_reasoning_effort=effort)
+    assert get_provider(settings)._payload(_req()).get("reasoning_effort", "") == effort

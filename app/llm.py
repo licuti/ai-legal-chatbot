@@ -140,13 +140,15 @@ class OpenAIProvider:
     DEFAULT_BASE = "https://api.openai.com/v1"
 
     def __init__(self, api_key: str, model: str, base_url: str = "", timeout: float = 60.0,
-                 transport: httpx.BaseTransport | None = None, max_tokens: int = 4000) -> None:
+                 transport: httpx.BaseTransport | None = None, max_tokens: int = 4000,
+                 reasoning_effort: str = "") -> None:
         if not api_key:
             raise LLMError("Thiếu LLM_API_KEY.")
         if not model:
             raise LLMError("Thiếu LLM_MODEL_ANSWER.")
         self._model = model
         self._max_tokens = max_tokens
+        self._reasoning_effort = reasoning_effort
         base = (base_url or self.DEFAULT_BASE).rstrip("/")
         self._url = f"{base}/chat/completions"
         self._client = httpx.Client(timeout=timeout, transport=transport, headers={
@@ -154,7 +156,7 @@ class OpenAIProvider:
         })
 
     def _payload(self, req: AnswerRequest) -> dict:
-        return {
+        payload = {
             "model": self._model,
             "max_tokens": self._max_tokens,
             "messages": [
@@ -162,6 +164,9 @@ class OpenAIProvider:
                 {"role": "user", "content": build_user_prompt(req)},
             ],
         }
+        if self._reasoning_effort:
+            payload["reasoning_effort"] = self._reasoning_effort
+        return payload
 
     def stream(self, req: AnswerRequest) -> Iterator[str]:
         """Phát từng mẩu văn bản (Server-Sent Events tương thích OpenAI)."""
@@ -231,6 +236,7 @@ def get_provider(settings: Settings) -> LLMProvider:
             settings.llm_base_url,
             settings.llm_timeout_seconds,
             max_tokens=settings.llm_max_tokens,
+            reasoning_effort=settings.llm_reasoning_effort,
         )
     if settings.llm_provider == "extractive":
         return ExtractiveProvider()

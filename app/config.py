@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     # Gồm cả phần suy nghĩ của mô hình suy luận: đặt thấp thì câu trả lời bị cắt hoặc rỗng.
     llm_max_tokens: int = 4000
+    # Chỉ gửi khi có giá trị (low/medium/high) và LLM_PROVIDER=openai; không phải mô hình nào cũng nhận.
+    llm_reasoning_effort: str = ""
 
     # Truy xuất
     retrieval_top_k: int = 5
