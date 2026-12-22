@@ -3,7 +3,8 @@ import json
 import httpx
 import pytest
 
-from app.llm import AnswerRequest, AnthropicProvider, LLMError, Source, build_user_prompt
+from app.config import Settings
+from app.llm import AnswerRequest, AnthropicProvider, LLMError, Source, build_user_prompt, get_provider
 
 
 def _req():
@@ -37,3 +38,9 @@ def test_anthropic_provider_wraps_http_errors():
 def test_anthropic_provider_requires_key():
     with pytest.raises(LLMError):
         AnthropicProvider("", "m")
+
+
+@pytest.mark.parametrize("name", ["openai", "anthropic"])
+def test_output_limit_comes_from_settings(name):
+    settings = Settings(llm_provider=name, llm_api_key="khoa-test", llm_model_answer="m", llm_max_tokens=3210)
+    assert get_provider(settings)._payload(_req())["max_tokens"] == 3210

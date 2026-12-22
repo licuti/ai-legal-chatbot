@@ -77,10 +77,11 @@ class AnthropicProvider:
     URL = "https://api.anthropic.com/v1/messages"
 
     def __init__(self, api_key: str, model: str, timeout: float = 60.0,
-                 transport: httpx.BaseTransport | None = None) -> None:
+                 transport: httpx.BaseTransport | None = None, max_tokens: int = 4000) -> None:
         if not api_key:
             raise LLMError("Thiếu LLM_API_KEY.")
         self._model = model
+        self._max_tokens = max_tokens
         self._client = httpx.Client(timeout=timeout, transport=transport, headers={
             "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json",
         })
@@ -88,7 +89,7 @@ class AnthropicProvider:
     def _payload(self, req: AnswerRequest) -> dict:
         return {
             "model": self._model,
-            "max_tokens": 1200,
+            "max_tokens": self._max_tokens,
             "system": SYSTEM_CORE.format(tone=req.tone),
             "messages": [{"role": "user", "content": build_user_prompt(req)}],
         }
@@ -139,12 +140,13 @@ class OpenAIProvider:
     DEFAULT_BASE = "https://api.openai.com/v1"
 
     def __init__(self, api_key: str, model: str, base_url: str = "", timeout: float = 60.0,
-                 transport: httpx.BaseTransport | None = None) -> None:
+                 transport: httpx.BaseTransport | None = None, max_tokens: int = 4000) -> None:
         if not api_key:
             raise LLMError("Thiếu LLM_API_KEY.")
         if not model:
             raise LLMError("Thiếu LLM_MODEL_ANSWER.")
         self._model = model
+        self._max_tokens = max_tokens
         base = (base_url or self.DEFAULT_BASE).rstrip("/")
         self._url = f"{base}/chat/completions"
         self._client = httpx.Client(timeout=timeout, transport=transport, headers={
@@ -154,7 +156,7 @@ class OpenAIProvider:
     def _payload(self, req: AnswerRequest) -> dict:
         return {
             "model": self._model,
-            "max_tokens": 1200,
+            "max_tokens": self._max_tokens,
             "messages": [
                 {"role": "system", "content": SYSTEM_CORE.format(tone=req.tone)},
                 {"role": "user", "content": build_user_prompt(req)},
@@ -219,7 +221,8 @@ class ExtractiveProvider:
 def get_provider(settings: Settings) -> LLMProvider:
     if settings.llm_provider == "anthropic":
         return AnthropicProvider(
-            settings.llm_api_key, settings.llm_model_answer, settings.llm_timeout_seconds
+            settings.llm_api_key, settings.llm_model_answer, settings.llm_timeout_seconds,
+            max_tokens=settings.llm_max_tokens,
         )
     if settings.llm_provider == "openai":
         return OpenAIProvider(
@@ -227,6 +230,7 @@ def get_provider(settings: Settings) -> LLMProvider:
             settings.llm_model_answer,
             settings.llm_base_url,
             settings.llm_timeout_seconds,
+            max_tokens=settings.llm_max_tokens,
         )
     if settings.llm_provider == "extractive":
         return ExtractiveProvider()
