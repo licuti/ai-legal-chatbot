@@ -17,6 +17,7 @@ from app.chat import (
     prepare_answer,
 )
 from app.config import Settings
+from app.conversation import Turn, hide_clarifying, resolve_question
 from app.db import connect
 from app.embeddings import EmbeddingError, get_embedder, get_reranker
 from app.errors import ApiError
@@ -42,11 +43,13 @@ def handle_chat(
     as_of: date | None,
     provider: LLMProvider,
     settings: Settings,
+    history: list[Turn] | None = None,
 ) -> dict:
     if len(question) > settings.max_input_chars:
         raise ApiError(422, "question_too_long", f"Câu hỏi tối đa {settings.max_input_chars} ký tự.")
 
     started = time.perf_counter()
+    resolved = resolve_question(provider, question, history or [])
     embedder, reranker = _retrieval_services(settings)
     with connect(tenant_id) as conn:
         try:
@@ -57,7 +60,7 @@ def handle_chat(
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         try:
             result = answer_question(conn, provider, settings, question=question, tenant=tenant, as_of=as_of,
-                                     embedder=embedder, reranker=reranker)
+                                     embedder=embedder, reranker=reranker, resolved=resolved)
         except LLMError as exc:
             log.warning("LLM lỗi: %s", exc)
             raise ApiError(502, "llm_error", "Không tạo được câu trả lời lúc này, vui lòng thử lại.") from exc
@@ -108,15 +111,18 @@ def begin_stream(
     session_id: str | None,
     as_of: date | None,
     settings: Settings,
+    provider: LLMProvider,
+    history: list[Turn] | None = None,
 ) -> StreamPlan:
     """Bước đồng bộ trước khi phát luồng: kiểm tra đầu vào và truy xuất.
 
     Lỗi (câu hỏi quá dài, tenant bị khóa...) được ném thành ApiError để trả về mã HTTP thường,
-    trước khi bắt đầu luồng. Kết nối DB được đóng trước khi gọi LLM.
+    trước khi bắt đầu luồng. Kết nối DB được đóng trước khi gọi LLM trả lời.
     """
     if len(question) > settings.max_input_chars:
         raise ApiError(422, "question_too_long", f"Câu hỏi tối đa {settings.max_input_chars} ký tự.")
     started = time.perf_counter()
+    resolved = resolve_question(provider, question, history or [])
     embedder, reranker = _retrieval_services(settings)
     with connect(tenant_id) as conn:
         try:
@@ -126,7 +132,7 @@ def begin_stream(
         if not tenant.fields:
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                                  embedder=embedder, reranker=reranker)
+                                  embedder=embedder, reranker=reranker, resolved=resolved)
     return StreamPlan(prepared, tenant_id, session_id, started)
 
 
@@ -148,9 +154,10 @@ def run_stream(plan: StreamPlan, provider: LLMProvider) -> Iterator[bytes]:
             return
         parts: list[str] = []
         try:
-            for piece in iter_answer(provider, prepared.request):
+            for piece, shown in hide_clarifying(iter_answer(provider, prepared.request)):
                 parts.append(piece)
-                yield sse("delta", {"text": piece})
+                if shown:
+                    yield sse("delta", {"text": shown})
         except LLMError as exc:
             log.warning("LLM lỗi khi phát luồng: %s", exc)
             status = "llm_error"

@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import widget_token
-from app.api.chat import SSE_HEADERS, get_llm
+from app.api.chat import SSE_HEADERS, History, get_llm, to_turns
 from app.auth import bearer_token, lookup_key
 from app.chat import DEFAULT_DISCLAIMER
 from app.config import Settings, get_settings
@@ -43,6 +43,7 @@ class SessionRequest(BaseModel):
 class WidgetChatRequest(BaseModel):
     question: str = Field(min_length=1)
     as_of: date | None = None
+    history: History
 
 
 class FeedbackRequest(BaseModel):
@@ -127,7 +128,8 @@ def widget_chat(
 ) -> dict:
     session = _widget_session(authorization, origin, settings, limiter)
     return handle_chat(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
-                       as_of=body.as_of, provider=provider, settings=settings)
+                       as_of=body.as_of, provider=provider, settings=settings,
+                       history=to_turns(body.history))
 
 
 @router.post("/v1/widget/chat/stream")
@@ -141,7 +143,8 @@ def widget_chat_stream(
 ) -> StreamingResponse:
     session = _widget_session(authorization, origin, settings, limiter)
     plan = begin_stream(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
-                        as_of=body.as_of, settings=settings)
+                        as_of=body.as_of, settings=settings, provider=provider,
+                        history=to_turns(body.history))
     return StreamingResponse(run_stream(plan, provider), media_type="text/event-stream", headers=SSE_HEADERS)
 
 

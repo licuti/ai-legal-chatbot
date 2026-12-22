@@ -28,6 +28,7 @@ curl -s https://API/v1/chat \
 | `question` | có | Câu hỏi, tối đa `MAX_INPUT_CHARS` (mặc định 4000) ký tự |
 | `session_id` | không | Mã phiên do bạn đặt, chỉ để thống kê; tối đa 128 ký tự |
 | `user_ref` | không | Mã tham chiếu người dùng của bạn (không lưu nội dung) |
+| `history` | không | Các lượt trước, cũ nhất đứng đầu: `[{"question": "...", "answer": "...", "clarifying_questions": ["..."]}]`, tối đa 20 lượt. Chỉ 3 lượt cuối được dùng để hiểu câu hỏi nối tiếp; máy chủ không lưu |
 | `as_of` | không | Ngày áp dụng pháp luật (`YYYY-MM-DD`); mặc định hôm nay |
 
 Phản hồi:
@@ -42,6 +43,8 @@ Phản hồi:
                  "effective_status": "in_force", "effective_from": "2021-01-01",
                  "source_quality": "official_text", "text_excerpt": "…", "chunk_id": 123}],
   "handoff": {"recommended": false, "reason": null, "channel": null},
+  "clarifying_questions": [],
+  "resolved_question": null,
   "warnings": [],
   "disclaimer": "Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.",
   "request_id": "…"
@@ -50,8 +53,12 @@ Phản hồi:
 
 `status`:
 - `answered`: có câu trả lời kèm trích dẫn.
+- `needs_clarification`: câu hỏi quá thiếu dữ kiện để tra cứu; `citations` rỗng, hãy hiển thị `clarifying_questions`.
 - `insufficient_basis`: chưa đủ căn cứ trong dữ liệu hiện có; `citations` rỗng. **Hãy hiển thị thông báo này thay vì tự trả lời thay.**
 - `handoff_recommended`: vụ việc rủi ro cao (khởi kiện, hình sự…); nên chuyển người tư vấn. `handoff.channel` là kênh bạn cấu hình ở mục 5.
+
+`clarifying_questions` (tối đa 3) cũng có thể đi kèm `answered`: bot nêu quy định chung rồi hỏi thêm dữ kiện. Khi người dùng trả lời, gửi câu đó làm `question` và gửi lượt trước trong `history`.
+`resolved_question` là câu hỏi nối tiếp sau khi được viết lại cho đủ nghĩa; `null` nếu dùng nguyên câu gốc. Bước này thêm một lượt gọi mô hình, chỉ khi có `history`.
 
 `warnings` có thể báo lĩnh vực đang thử nghiệm hoặc nguồn trích dẫn chưa đối chiếu. Bạn nên hiển thị `disclaimer` và `warnings` cho người dùng cuối.
 
@@ -93,12 +100,12 @@ Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `dat
 Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực tiếp nếu tự viết giao diện):
 
 1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in", "disclaimer", "suggestions"}`. Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
-2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "..."}`. Phản hồi giống `/v1/chat`.
+2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "...", "history": [...]}`. Phản hồi giống `/v1/chat`.
 3. `POST /v1/widget/feedback` — cùng token, body `{"request_id": "...", "helpful": false, "reason": "incomplete"}`. `reason` tùy chọn: `incorrect | incomplete | unclear | other`. Chỉ đánh giá được câu trả lời của chính phiên đó (`404 answer_not_found`); gửi lại thì ghi đè.
 
 Lỗi riêng: `403 origin_not_allowed | origin_required | origin_mismatch`, `401 invalid_session` (token hết hạn: xin lại token mới).
 
-Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại chỉ nằm trong `sessionStorage` của tab đó (tối đa 20 lượt, mất khi đóng tab hoặc bấm "Cuộc trò chuyện mới"), không gửi về máy chủ. Mỗi câu hỏi vẫn được trả lời độc lập, chatbot chưa dùng câu trước làm ngữ cảnh. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
+Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại chỉ nằm trong `sessionStorage` của tab đó (tối đa 20 lượt, mất khi đóng tab hoặc bấm "Cuộc trò chuyện mới"). Ba lượt gần nhất được gửi kèm câu hỏi mới để chatbot hiểu câu nối tiếp; máy chủ chuyển chúng tới nhà cung cấp mô hình và không lưu lại. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
 
 ## 4. Quản lý tenant (khóa `sk_`)
 

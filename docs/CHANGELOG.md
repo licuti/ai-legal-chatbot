@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Hội thoại
+- Chatbot hiểu câu hỏi nối tiếp: client gửi kèm `history`, câu mới được viết lại cho đủ nghĩa trước khi tra cứu. Máy chủ không lưu hội thoại (ADR 0011).
+- Hỏi lại khi thiếu dữ kiện: `clarifying_questions` và trạng thái mới `needs_clarification`.
+- `python -m eval.conversation` và bộ `eval/golden/conversation.jsonl` để đo hai việc trên.
+
 ### Giao diện
 - Widget: câu trả lời đọc từ đầu (trước đây tự cuộn xuống cuối), trình bày khoản/điểm, bấm số trích dẫn để mở điều luật, câu hỏi gợi ý theo lĩnh vực, giữ hội thoại trong tab, nút đánh giá, sao chép, dừng, thử lại; toàn màn hình trên điện thoại. Hiện đúng câu miễn trừ và kênh liên hệ của tenant.
 - Dashboard: chia bốn mục, danh sách việc cần thiết lập, biểu đồ và tỷ lệ hữu ích, công cụ tạo mã nhúng có xem trước.

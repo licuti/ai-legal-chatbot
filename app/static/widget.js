@@ -167,8 +167,14 @@
     }
     return pump();
   }
+  // Gửi kèm vài lượt gần nhất để máy chủ hiểu câu hỏi nối tiếp; máy chủ không lưu lại.
+  function recentTurns() {
+    return turns.slice(-3).map(function (t) {
+      return { question: t.q, answer: t.r.answer.slice(0, 2000), clarifying_questions: t.r.clarifying_questions || [] };
+    });
+  }
   function ask(question, onDelta, signal) {
-    return authed('/v1/widget/chat/stream', { question: question }, signal).then(function (res) {
+    return authed('/v1/widget/chat/stream', { question: question, history: recentTurns() }, signal).then(function (res) {
       if (!res.body || !res.body.getReader || typeof TextDecoder === 'undefined') return res.json();
       return readStream(res, onDelta);
     });
@@ -412,7 +418,7 @@
       box.appendChild(el('div', { class: 'sec' }, [el('h3', { text: 'Bạn cho biết thêm' })].concat(
         r.clarifying_questions.map(function (q) { return el('div', { class: 'li' }, [el('span', { class: 'ln', text: '•' }), el('span', { class: 'lb', text: q })]); }))));
     }
-    if (!cites.items.length) {
+    if (!cites.items.length && r.status !== 'needs_clarification') {
       box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Viết lại câu hỏi', click: function () {
         input.value = turn.q; resize(); input.focus();
       } }));
@@ -499,7 +505,7 @@
       ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(function (ev) { log.removeEventListener(ev, release); });
       if (current !== controller) return;
       pin(); setBusy(null);
-      input.placeholder = 'Hỏi câu khác, nêu đủ tình huống...';  // mỗi câu được trả lời độc lập
+      input.placeholder = 'Hỏi tiếp hoặc bổ sung tình huống...';
       if (isOpen() && !isPhone()) input.focus({ preventScroll: true });
     });
   }
@@ -571,7 +577,7 @@
   turns = loadTurns();
   renderIntro();
   turns.forEach(function (t) { addQuestion(t.q); renderAnswer(addAnswer(), t); });
-  if (turns.length) input.placeholder = 'Hỏi câu khác, nêu đủ tình huống...';
+  if (turns.length) input.placeholder = 'Hỏi tiếp hoặc bổ sung tình huống...';
   resize();
   document.body.appendChild(host);
   window.LegalChatWidget = { open: open, close: close };

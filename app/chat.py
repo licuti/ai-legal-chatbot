@@ -14,6 +14,7 @@ from datetime import date
 import psycopg
 
 from app.config import Settings
+from app.conversation import split_clarifying
 from app.embeddings import Embedder, Reranker
 from app.llm import AnswerRequest, LLMProvider, Source
 from app.retrieval import Hit, search
@@ -24,6 +25,7 @@ NO_BASIS_MESSAGE = (
     "Mình chưa tìm thấy căn cứ pháp lý phù hợp trong phạm vi dữ liệu hiện có để trả lời câu hỏi này. "
     "Bạn có thể nêu rõ hơn vấn đề (ví dụ loại hợp đồng, đối tượng, tình huống) hoặc liên hệ người tư vấn."
 )
+CLARIFY_MESSAGE = "Mình cần biết thêm một chút để tra đúng quy định cho trường hợp của bạn."
 SOURCE_SCOPE = "van_ban_trung_uong"
 
 # Cụm từ (đã bỏ dấu) cho thấy vụ việc rủi ro cao -> khuyến nghị chuyển người thật.
@@ -50,7 +52,7 @@ class TenantContext:
 @dataclass
 class ChatResult:
     answer: str
-    status: str  # answered | insufficient_basis | handoff_recommended
+    status: str  # answered | needs_clarification | insufficient_basis | handoff_recommended
     as_of: date
     source_scope: str = SOURCE_SCOPE
     handoff: dict = field(default_factory=lambda: {"recommended": False, "reason": None, "channel": None})
@@ -58,6 +60,7 @@ class ChatResult:
     clarifying_questions: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     disclaimer: str = DEFAULT_DISCLAIMER
+    resolved_question: str | None = None  # câu hỏi nối tiếp sau khi viết lại; None nếu dùng nguyên câu gốc
     request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -121,9 +124,13 @@ class Prepared:
     request: AnswerRequest | None = None
 
 
-def _has_basis(top: Hit, settings: Settings) -> bool:
+# Câu nối tiếp sau khi viết lại mang thêm lời kể nên độ phủ từ khóa thấp hơn câu hỏi thẳng.
+FOLLOW_UP_COVERAGE = 0.75
+
+
+def _has_basis(top: Hit, settings: Settings, *, follow_up: bool = False) -> bool:
     """Đoạn đứng đầu đủ căn cứ nếu đạt ngưỡng từ khóa, hoặc ngưỡng ngữ nghĩa nếu có cấu hình."""
-    if top.coverage >= settings.retrieval_min_coverage:
+    if top.coverage >= settings.retrieval_min_coverage * (FOLLOW_UP_COVERAGE if follow_up else 1.0):
         return True
     if (settings.retrieval_min_similarity is not None and top.similarity is not None
             and top.similarity >= settings.retrieval_min_similarity):
@@ -141,20 +148,27 @@ def prepare_answer(
     as_of: date | None = None,
     embedder: Embedder | None = None,
     reranker: Reranker | None = None,
+    resolved: str | None = None,
 ) -> Prepared:
-    """Truy xuất và kiểm tra căn cứ. Dùng chung cho trả lời một lần và trả lời dạng luồng."""
+    """Truy xuất và kiểm tra căn cứ. Dùng chung cho trả lời một lần và trả lời dạng luồng.
+
+    `resolved`: câu hỏi nối tiếp đã viết lại cho đủ nghĩa (app/conversation.py); dùng để tra cứu và trả lời.
+    """
     as_of = as_of or date.today()
     result = ChatResult(answer="", status="insufficient_basis", as_of=as_of,
                         disclaimer=tenant.disclaimer or DEFAULT_DISCLAIMER)
 
-    reason = _handoff_reason(question)
+    reason = _handoff_reason(question) or _handoff_reason(resolved or "")
+    if resolved and resolved != question:
+        result.resolved_question = question = resolved
     if reason:
         result.handoff = {"recommended": True, "reason": reason, "channel": tenant.handoff or None}
 
     hits = search(conn, question, fields=tenant.fields, as_of=as_of, limit=settings.retrieval_top_k,
                   pool=settings.retrieval_pool, embedder=embedder, reranker=reranker,
                   rrf_k=settings.retrieval_rrf_k, rerank_top=settings.rerank_top_n)
-    if not hits or not _has_basis(hits[0], settings):
+    if not hits or not _has_basis(hits[0], settings,
+                                       follow_up=result.resolved_question is not None):
         return Prepared(_no_basis(result), tenant)
 
     sources = [Source(i, f"{h.document_title} - {h.citation}", h.text) for i, h in enumerate(hits, 1)]
@@ -167,13 +181,18 @@ def finalize_answer(prepared: Prepared, raw: str) -> ChatResult:
     result, hits, tenant = prepared.result, prepared.hits, prepared.tenant
     as_of = result.as_of
 
+    raw, result.clarifying_questions = split_clarifying(raw)
     cited: list[int] = []
     for m in _MARKER.finditer(raw):
         n = int(m.group(1))
         if 1 <= n <= len(hits) and n not in cited:
             cited.append(n)
     if not cited:  # mô hình không dựa vào nguồn nào -> không tin câu trả lời
-        return _no_basis(result)
+        if not result.clarifying_questions:
+            return _no_basis(result)
+        result.answer = CLARIFY_MESSAGE  # chỉ giữ câu hỏi lại, bỏ mọi lời không có căn cứ
+        result.status = "handoff_recommended" if result.handoff["recommended"] else "needs_clarification"
+        return result
 
     # Bỏ các dấu [n] không hợp lệ để không dẫn người dùng tới nguồn không tồn tại.
     clean = _MARKER.sub(lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(hits) else "", raw)
@@ -201,9 +220,10 @@ def answer_question(
     as_of: date | None = None,
     embedder: Embedder | None = None,
     reranker: Reranker | None = None,
+    resolved: str | None = None,
 ) -> ChatResult:
     prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                              embedder=embedder, reranker=reranker)
+                              embedder=embedder, reranker=reranker, resolved=resolved)
     if prepared.request is None:
         return prepared.result
     return finalize_answer(prepared, provider.generate(prepared.request))
