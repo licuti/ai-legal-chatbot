@@ -1,0 +1,125 @@
+# 11. Tài liệu API cho đối tác
+
+Phiên bản hiện tại: `/v1`. Tất cả phản hồi lỗi có dạng:
+
+```json
+{"error": {"code": "rate_limited", "message": "Quá nhiều yêu cầu, thử lại sau 12 giây."}}
+```
+
+## 1. Hai loại khóa
+
+| Khóa | Tiền tố | Dùng ở đâu | Dùng cho |
+|---|---|---|---|
+| Bí mật | `sk_live_...` | Chỉ máy chủ của bạn | `/v1/chat`, `/v1/tenant/...` |
+| Công khai | `pk_live_...` | Nhúng trong trang web | Chỉ `/v1/widget/session` |
+
+Khóa gửi qua header `Authorization: Bearer <khóa>`. Khóa chỉ hiện **một lần** khi tạo; hệ thống chỉ lưu bản băm. Khóa `pk_` chỉ có tác dụng trên các domain bạn đã đăng ký (xem mục 4).
+
+## 2. Hỏi đáp từ máy chủ — `POST /v1/chat` (khóa `sk_`)
+
+```bash
+curl -s https://API/v1/chat \
+  -H "Authorization: Bearer sk_live_..." -H "Content-Type: application/json" \
+  -d '{"question": "Thời giờ làm việc bình thường là bao nhiêu giờ một ngày?", "session_id": "tuy-chon", "as_of": "2026-12-21"}'
+```
+
+| Trường | Bắt buộc | Mô tả |
+|---|---|---|
+| `question` | có | Câu hỏi, tối đa `MAX_INPUT_CHARS` (mặc định 4000) ký tự |
+| `session_id` | không | Mã phiên do bạn đặt, chỉ để thống kê; tối đa 128 ký tự |
+| `user_ref` | không | Mã tham chiếu người dùng của bạn (không lưu nội dung) |
+| `as_of` | không | Ngày áp dụng pháp luật (`YYYY-MM-DD`); mặc định hôm nay |
+
+Phản hồi:
+
+```json
+{
+  "answer": "…[1]",
+  "status": "answered",
+  "as_of": "2026-12-21",
+  "source_scope": "van_ban_trung_uong",
+  "citations": [{"document": "Bộ luật Lao động 2019", "doc_number": "45/2019/QH14", "article": "Điều 105",
+                 "effective_status": "in_force", "effective_from": "2021-01-01",
+                 "source_quality": "official_text", "text_excerpt": "…", "chunk_id": 123}],
+  "handoff": {"recommended": false, "reason": null, "channel": null},
+  "warnings": [],
+  "disclaimer": "Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.",
+  "request_id": "…"
+}
+```
+
+`status`:
+- `answered`: có câu trả lời kèm trích dẫn.
+- `insufficient_basis`: chưa đủ căn cứ trong dữ liệu hiện có; `citations` rỗng. **Hãy hiển thị thông báo này thay vì tự trả lời thay.**
+- `handoff_recommended`: vụ việc rủi ro cao (khởi kiện, hình sự…); nên chuyển người tư vấn. `handoff.channel` là kênh bạn cấu hình ở mục 5.
+
+`warnings` có thể báo lĩnh vực đang thử nghiệm hoặc nguồn trích dẫn chưa đối chiếu. Bạn nên hiển thị `disclaimer` và `warnings` cho người dùng cuối.
+
+Mã lỗi thường gặp: `401 missing_api_key | invalid_api_key`, `403 wrong_key_type`, `409 no_fields_enabled`, `422 question_too_long`, `429 rate_limited` (kèm header `Retry-After`), `502 llm_error`, `503 llm_unavailable`.
+
+### Trả lời dạng luồng — `POST /v1/chat/stream`
+
+Cùng tham số, cùng khóa và giới hạn như `/v1/chat`, nhưng phản hồi là Server-Sent Events
+(`Content-Type: text/event-stream`):
+
+```
+event: delta
+data: {"text": "Theo Bộ luật Lao động 2019 "}
+
+event: final
+data: { …đúng như phản hồi của /v1/chat… }
+```
+
+- `delta`: mẩu chữ thô của câu trả lời, phát ngay khi mô hình sinh ra. **Chưa được kiểm tra trích dẫn**, có thể
+  chứa dấu `[n]` không hợp lệ. Chỉ dùng để hiển thị tạm.
+- `final`: kết quả cuối, đã kiểm tra trích dẫn; **thay toàn bộ chữ đã hiển thị bằng `final.answer`** và dùng
+  `citations`, `status`, `warnings`, `handoff` từ đây. Nếu không đủ căn cứ, chỉ có `final` (không có `delta`).
+- `error`: lỗi giữa chừng (`{"error": {"code": "llm_error", "message": "…"}}`); không có `final` sau đó.
+- Lỗi trước khi bắt đầu luồng (401, 403, 409, 422, 429) vẫn trả mã HTTP thường với JSON như `/v1/chat`.
+- Đặt reverse proxy (Nginx) không đệm phản hồi: server đã gửi `X-Accel-Buffering: no`; với Caddy dùng
+  `flush_interval -1`.
+
+Widget dùng `POST /v1/widget/chat/stream` (token phiên, cùng quy tắc Origin) và tự rơi về phản hồi thường nếu
+trình duyệt không hỗ trợ đọc luồng.
+
+## 3. Widget nhúng (khóa `pk_`)
+
+```html
+<script src="https://API/widget.js" data-key="pk_live_..." async></script>
+```
+
+Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`.
+
+Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực tiếp nếu tự viết giao diện):
+
+1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in"}`. Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
+2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "..."}`. Phản hồi giống `/v1/chat`.
+
+Lỗi riêng: `403 origin_not_allowed | origin_required | origin_mismatch`, `401 invalid_session` (token hết hạn: xin lại token mới).
+
+Widget lưu mã phiên ẩn danh trong `localStorage`; **không** lưu nội dung hội thoại. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
+
+## 4. Quản lý tenant (khóa `sk_`)
+
+> Không muốn gọi API bằng tay: mở `https://API/dashboard`, dán khóa `sk_`, và làm các việc dưới đây trên giao diện
+> (phong thái, lĩnh vực, domain, tạo/thu hồi khóa, mã nhúng widget, thống kê). Khóa chỉ nằm trong `sessionStorage` của tab.
+
+| Method & đường dẫn | Chức năng |
+|---|---|
+| `GET /v1/tenant` | Tổng quan: cấu hình, danh sách lĩnh vực (kèm trạng thái và đã bật chưa), domain |
+| `PUT /v1/tenant/config` | Đổi `tone` (≤200 ký tự, một dòng), `disclaimer` (≤500), `handoff` (tối đa 10 cặp khóa/giá trị) |
+| `PUT /v1/tenant/fields` | Đặt lại danh sách lĩnh vực `{"fields": ["lao_dong", ...]}`; lĩnh vực `not_available` bị từ chối |
+| `POST /v1/tenant/origins` | Thêm domain được nhúng widget `{"origin": "https://www.congty.vn"}` (scheme + host [+ cổng], không đường dẫn) |
+| `DELETE /v1/tenant/origins?origin=...` | Gỡ domain |
+| `GET /v1/tenant/keys` | Danh sách khóa (tiền tố, loại, nhãn, lần dùng gần nhất; không có khóa đầy đủ) |
+| `POST /v1/tenant/keys` | Tạo khóa `{"kind": "pk"|"sk", "label": "..."}`; khóa đầy đủ chỉ hiện một lần |
+| `DELETE /v1/tenant/keys/{id}` | Thu hồi khóa (không thu hồi được khóa đang dùng để gọi) |
+| `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình |
+
+Bạn chỉ chỉnh được phong thái, câu miễn trừ, kênh chuyển người thật, lĩnh vực và domain. Quy tắc nền tảng (chỉ trả lời dựa trên nguồn, bắt buộc trích dẫn, không bịa) không thay đổi được theo tenant — xem `docs/adr/0004`.
+
+## 5. Giới hạn và quyền riêng tư
+
+- Giới hạn mặc định: 60 yêu cầu/phút cho mỗi khóa `sk_` hoặc mỗi phiên widget, 600/phút cho cả tenant. Vượt quá trả `429` kèm `Retry-After`.
+- Nhật ký yêu cầu chỉ lưu: tenant, mã phiên, trạng thái, độ trễ, thời điểm. **Không lưu nội dung câu hỏi hay câu trả lời** (xem `docs/05`).
+- Khóa `pk_` nằm trong mã nguồn trang web nên ai cũng đọc được; Origin chỉ ngăn nhúng trái phép từ trình duyệt. Lớp chống lạm dụng chính là giới hạn tốc độ; hãy thu hồi khóa nếu thấy dùng bất thường.

@@ -1,0 +1,51 @@
+# Changelog
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/), phiên bản theo Semantic Versioning.
+
+## [Chưa phát hành]
+
+### Added
+- Dashboard cho đối tác tại `/dashboard` (trang tĩnh cùng nguồn, đăng nhập bằng khóa `sk_`, dùng API `/v1/tenant/...`): phong thái và kênh chuyển người thật, lĩnh vực, domain, khóa API (khóa mới chỉ hiện một lần), mã nhúng widget, thống kê. CSP chặt (không inline, không nhúng khung), không dùng innerHTML. Chưa có đăng ký/đăng nhập bằng email: đối tác vẫn được cấp khóa `sk_` đầu tiên bằng `python -m app.admin`.
+- Khởi tạo dự án và bộ tài liệu quy trình phát triển (tổng quan, kiến trúc, dữ liệu, quy trình, đánh giá, bảo mật/pháp lý, lộ trình, vận hành).
+- Khung kỹ thuật: FastAPI với `/healthz` và `/readyz`, cấu hình qua biến môi trường, `docker-compose.yml` (PostgreSQL + pgvector, Redis), `requirements.txt`, `pyproject.toml` (ruff, pytest), 3 test ban đầu.
+- Quy trình onboarding đối tác, khóa công khai/bí mật, widget nhúng và người dùng cuối ẩn danh (`docs/01` mục 9, ADR 0003).
+- `docs/08-rui-ro-va-viec-con-ton-dong.md`: danh sách rủi ro và việc chưa quyết, có ưu tiên.
+- Thiết kế hỏi theo thời điểm (`as_of`), thứ bậc và xung đột văn bản, phạm vi nguồn, chuẩn hóa tiếng Việt, chuyển người thật (`docs/01`, `docs/02` mục 3.1–3.3, `docs/04`).
+- `docs/09` (kịch bản phỏng vấn khách) và `docs/10` (dàn ý thỏa thuận với luật sư cố vấn).
+- `ingest/`: bộ đọc file (txt, md, html, docx, pdf) và bộ tách Phần/Chương/Mục/Điều/Khoản có kiểm tra số Điều, dòng lệnh `python -m ingest`, 11 test với văn bản mẫu hư cấu.
+- `docs/03`: mô hình phát triển (Agile Scrumban + eval-driven + cổng go/no-go), backlog, Definition of Ready, spike, CI/CD, bảo mật trong quy trình, hotfix và sự cố dữ liệu luật sai, nợ kỹ thuật, chỉ số, hướng dẫn người mới; ADR 0006.
+- ADR 0001 (kiến trúc RAG) và ADR 0002 (công nghệ đề xuất) ở trạng thái đề xuất.
+
+- Lõi API: schema CSDL và migration (`scripts/db/migrations/0001_core.sql`: kho luật, lĩnh vực, tenant, khóa API, nhật ký, row-level security), nạp luật `python -m ingest.load`, truy xuất từ khóa có trọng số idf, `POST /v1/chat` với khóa bí mật, nhà cung cấp LLM (Anthropic + extractive), quản trị tối thiểu `python -m app.admin`.
+- Widget nhúng (`/widget.js`, Shadow DOM), `POST /v1/widget/session` và `/v1/widget/chat` với token phiên ký HMAC gắn Origin, CORS riêng cho `/v1/widget/*`.
+- API tự phục vụ `/v1/tenant/...` (cấu hình, lĩnh vực, domain, khóa API, thống kê) và giới hạn tốc độ (bộ nhớ / Redis) trả `429` kèm `Retry-After`.
+- Đóng gói: `Dockerfile`, dịch vụ `api` trong `docker-compose.yml`, `deploy/` (script cài VPS, systemd, trang thử widget), `scripts/db/grants.sql`; `docs/11-tai-lieu-api.md`.
+- `eval/`: bộ câu hỏi chuẩn mầm (21 câu) và `python -m eval.retrieval`.
+- `ingest/guard.py` và ADR 0007 (dùng AI trong nạp dữ liệu: AI đề xuất, code kiểm tra, người duyệt).
+- Bộ tách chịu lỗi OCR (số Điều, số La Mã của Chương, ký tự rác, dấu phẩy thay dấu chấm).
+
+### Changed
+- Chốt tạm lĩnh vực mở đầu (lao động, bảo hiểm xã hội, thuế TNCN), các gợi ý chọn nhanh và nhóm khách mục tiêu (`docs/00` mục 5.2); chờ xác nhận sau phỏng vấn khách.
+- Đơn giản hóa tùy biến theo tenant: một kho luật chung chỉ đọc; tenant chỉ tùy biến phong thái, lĩnh vực, tài liệu nội bộ tùy chọn và đường chuyển người thật; bỏ lớp "quy tắc nghiệp vụ" tự do (`docs/01` mục 10, ADR 0004 viết lại).
+- Thêm trạng thái kiểm chứng theo lĩnh vực, gợi ý chọn nhanh trên giao diện (không phải thực thể dữ liệu riêng), bước phân loại lĩnh vực (`docs/00` mục 5.1, `docs/02` mục 3.4, `docs/04` mục 7, ADR 0005).
+
+## Mẫu cho các bản sau
+
+```
+## [x.y.z] - YYYY-MM-DD
+### Added
+### Changed
+- Docker Compose cho môi trường thật (hai vai trò CSDL, dịch vụ `migrate`/`tools`, DB và Redis không mở cổng), `deploy/docker-setup.sh`, `deploy/docker-update.sh`, `python -m app.migrate --grants`.
+- Nhà cung cấp LLM tương thích OpenAI (`LLM_PROVIDER=openai`, `LLM_BASE_URL`).
+- `python -m eval.smoke`: kiểm tra nhanh hệ thống đang chạy qua HTTP (21 câu mẫu, luồng, độ trễ), không in khóa.
+- `docs/12` chuyển thành bảng kiểm tra giữa Claude và người vận hành (lệnh, kết quả mong đợi, chỗ dán kết quả).
+
+### Fixed
+### Data        # thay đổi dữ liệu/pipeline
+### Quality     # kết quả eval so với mốc trước
+```
+- Tìm kiếm lai: `chunk_embeddings` (migration 0002), `app/embeddings.py` (Voyage / API tương thích OpenAI / bộ nhúng băm để thử, rerank Voyage), `app/vector.py` (chỉ mục numpy), trộn RRF trong `app/retrieval.py`, `python -m ingest.embed`, `python -m eval.retrieval --calibrate`; tự lùi về từ khóa khi dịch vụ ngoài lỗi (ADR 0008).
+- Trả lời dạng luồng: `POST /v1/chat/stream` và `/v1/widget/chat/stream` (SSE: `delta`, `final`, `error`); widget hiển thị chữ dần.
+
+### Fixed
+- `.env.example` đặt nguyên văn thành `.env` làm Settings báo lỗi khi biến số để trống kèm chú thích cùng dòng.

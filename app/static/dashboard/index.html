@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Quản trị - AI pháp lý</title>
+  <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Quản trị AI pháp lý</h1>
+    <div id="who" class="who" hidden>
+      <span id="tenant-name"></span>
+      <button id="logout" type="button" class="link">Đăng xuất</button>
+    </div>
+  </header>
+
+  <main>
+    <p id="banner" class="banner" role="status" hidden></p>
+
+    <section id="login" class="card">
+      <h2>Đăng nhập</h2>
+      <p>Dán khóa bí mật <code>sk_...</code> của bạn. Khóa chỉ được giữ trong tab này (xóa khi đóng tab) và chỉ gửi
+        tới máy chủ này.</p>
+      <form id="login-form" autocomplete="off">
+        <label for="sk">Khóa bí mật</label>
+        <input id="sk" type="password" autocomplete="off" spellcheck="false" required>
+        <button type="submit">Đăng nhập</button>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card">
+        <h2>Phong thái và thông báo</h2>
+        <form id="config-form">
+          <label for="tone">Phong thái trả lời (3 đến 200 ký tự)</label>
+          <input id="tone" maxlength="200" required>
+          <label for="disclaimer">Câu miễn trừ trách nhiệm (tối đa 500 ký tự)</label>
+          <textarea id="disclaimer" maxlength="500" rows="2"></textarea>
+          <fieldset>
+            <legend>Kênh chuyển cho người thật (tối đa 10 mục)</legend>
+            <div id="handoff-rows"></div>
+            <button id="handoff-add" type="button" class="secondary">Thêm kênh</button>
+          </fieldset>
+          <button type="submit">Lưu</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Lĩnh vực</h2>
+        <form id="fields-form">
+          <div id="fields-list"></div>
+          <button type="submit">Lưu lĩnh vực</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Domain được nhúng widget</h2>
+        <ul id="origins" class="plain"></ul>
+        <form id="origin-form" class="inline">
+          <label for="origin" class="sr">Domain mới</label>
+          <input id="origin" placeholder="https://www.congty.vn" maxlength="255" required>
+          <button type="submit">Thêm</button>
+        </form>
+        <p class="hint">Phải đúng giao thức và cổng, không có đường dẫn.</p>
+      </section>
+
+      <section class="card">
+        <h2>Khóa API</h2>
+        <table id="keys"><thead><tr><th>Loại</th><th>Tiền tố</th><th>Nhãn</th><th>Dùng gần nhất</th><th></th></tr></thead>
+          <tbody></tbody></table>
+        <form id="key-form" class="inline">
+          <label for="key-kind" class="sr">Loại khóa</label>
+          <select id="key-kind">
+            <option value="pk">pk (công khai, gắn vào trang web)</option>
+            <option value="sk">sk (bí mật, chỉ dùng ở máy chủ của bạn)</option>
+          </select>
+          <label for="key-label" class="sr">Nhãn</label>
+          <input id="key-label" placeholder="Nhãn (tùy chọn)" maxlength="100">
+          <button type="submit">Tạo khóa</button>
+        </form>
+        <div id="new-key" class="newkey" hidden>
+          <p><strong>Khóa mới (chỉ hiển thị một lần, hãy lưu ngay):</strong></p>
+          <code id="new-key-value"></code>
+          <button id="copy-key" type="button" class="secondary">Sao chép</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Mã nhúng widget</h2>
+        <p class="hint">Dán vào trang web đã đăng ký domain ở trên. Thay khóa bằng khóa <code>pk_</code> của bạn.</p>
+        <textarea id="snippet" rows="3" readonly></textarea>
+        <button id="copy-snippet" type="button" class="secondary">Sao chép</button>
+      </section>
+
+      <section class="card">
+        <h2>Thống kê sử dụng</h2>
+        <form id="usage-form" class="inline">
+          <label for="days">Số ngày</label>
+          <select id="days">
+            <option value="7">7</option><option value="30" selected>30</option><option value="90">90</option>
+          </select>
+        </form>
+        <div id="usage-summary"></div>
+        <table id="usage"><thead><tr><th>Ngày</th><th>Trạng thái</th><th>Số lượt</th><th>Độ trễ TB (ms)</th></tr></thead>
+          <tbody></tbody></table>
+      </section>
+    </div>
+  </main>
+  <script src="/dashboard/app.js"></script>
+</body>
+</html>

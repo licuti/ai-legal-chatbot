@@ -1,0 +1,57 @@
+# ingest
+
+Pipeline thu thập → làm sạch → tách Điều/Khoản → gắn metadata → embedding → lưu.
+
+## Đã có
+
+| Thành phần | Mô tả |
+|---|---|
+| `loaders.py` | Đọc `.txt`, `.md`, `.html`, `.docx`, `.pdf` thành văn bản thuần (PDF scan cần OCR trước, loader sẽ báo lỗi rõ ràng) |
+| `splitter.py` | Chuẩn hóa Unicode (NFC), bỏ số trang, nối dòng bị ngắt, tách theo Phần / Chương / Mục / Điều / Khoản; Điều quá dài được tách theo Khoản và luôn mang tiêu đề Điều + đường dẫn cấu trúc; kiểm tra số Điều (thiếu, trùng, sai thứ tự) |
+| `__main__.py` | Dòng lệnh để thử với một file |
+| `tests/` | Test với văn bản mẫu **hư cấu** (`tests/fixtures/sample_law.txt`), không phải luật thật |
+
+## Chạy thử
+
+```
+pip install -r requirements-ingest.txt
+python -m ingest data\raw\ten-van-ban.docx --out data\processed\ten-van-ban.jsonl
+```
+
+In ra số Điều, số đoạn và cảnh báo (ví dụ "Thiếu số Điều: 7"). Mã thoát khác 0 nếu có cảnh báo. Kết quả `.jsonl` có mỗi dòng một đoạn: đường dẫn cấu trúc, số Điều, tiêu đề, số Khoản, nội dung, `citation`.
+
+## Quy tắc nhận dạng
+
+- `Điều N.` hoặc `Điều N:` ở **đầu dòng** (bắt buộc có dấu chấm/hai chấm sau số, để không nhầm với câu dẫn chiếu "Điều 6 của Luật này" bị ngắt xuống đầu dòng). Hỗ trợ hậu tố chữ như `Điều 3a`.
+- `Chương I`, `Mục 1`, `Phần thứ nhất`; tiêu đề chương có thể nằm cùng dòng hoặc dòng kế tiếp (chữ in hoa).
+- Khoản `1.`, điểm `a)` ở đầu dòng.
+
+## Giới hạn đã biết (cần xử lý khi có văn bản thật)
+
+- Chưa đọc metadata (số hiệu, ngày ban hành, hiệu lực): phần này nhập tay hoặc lấy từ trang nguồn, sẽ làm ở bước tiếp theo.
+- Chưa xử lý bảng, phụ lục, công thức, văn bản có đánh số Điều theo kiểu khác.
+- Chưa xử lý văn bản sửa đổi, bổ sung dạng "sửa đổi, bổ sung Điều X như sau" (cần xử lý riêng, xem `docs/02` mục 3).
+- Định dạng PDF trích văn bản có thể làm lệch dòng; luôn xem cảnh báo và đối chiếu mẫu 5% với bản gốc (`docs/02` mục 2.6).
+- Chưa có embedding và lưu vào DB.
+
+Xem thiết kế ở `docs/02-du-lieu-phap-luat.md`.
+
+## Nạp vào kho luật
+
+Sau khi tách (`python -m ingest FILE --out X.jsonl`), nạp vào PostgreSQL:
+
+```
+python -m ingest.load X.jsonl --doc-number 45/2019/QH14 --title "Bộ luật Lao động 2019" \
+    --effective-from 2021-01-01 --fields lao_dong [--source-quality ocr_unverified]
+```
+
+Bộ nạp từ chối văn bản có Điều thiếu/trùng/sai thứ tự (trừ khi `--force`), và chạy lại thì thay thế toàn bộ đoạn của văn bản đó. Nguồn OCR chưa đối chiếu nên gắn `--source-quality ocr_unverified`.
+
+## Tạo embedding
+
+Sau khi nạp luật, tạo embedding (cần `EMBEDDING_*` trong `.env`; xem `docs/adr/0008-tim-kiem-lai.md`):
+
+```
+python -m ingest.embed            # chỉ các đoạn còn thiếu (chạy lại được, tiếp tục nếu bị ngắt)
+python -m ingest.embed --rebuild  # làm lại tất cả cho mô hình đang cấu hình
+```

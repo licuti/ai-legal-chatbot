@@ -1,0 +1,101 @@
+# Chạy cả hệ thống trên một máy có Docker: bash deploy/docker-setup.sh (lần đầu) hoặc docker compose up -d --build.
+# Cần file .env cùng thư mục (deploy/docker-setup.sh tạo giúp, với mật khẩu ngẫu nhiên). Xem deploy/README.md.
+# CSDL và Redis không mở cổng ra ngoài; chỉ API (cổng 8000) được công bố.
+
+x-app-env: &app-env
+  APP_ENV: production
+  APP_SECRET_KEY: ${APP_SECRET_KEY:?đặt APP_SECRET_KEY trong .env}
+  REDIS_URL: redis://redis:6379/0
+  RATE_LIMIT_BACKEND: redis
+  LLM_PROVIDER: ${LLM_PROVIDER:-extractive}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+  LLM_MODEL_ANSWER: ${LLM_MODEL_ANSWER:-claude-sonnet-5-5}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+  EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-}
+  RERANK_PROVIDER: ${RERANK_PROVIDER:-}
+  RERANK_MODEL: ${RERANK_MODEL:-}
+  RERANK_API_KEY: ${RERANK_API_KEY:-}
+  RETRIEVAL_MIN_SIMILARITY: ${RETRIEVAL_MIN_SIMILARITY:-}
+  RETRIEVAL_MIN_RERANK_SCORE: ${RETRIEVAL_MIN_RERANK_SCORE:-}
+
+services:
+  db:
+    image: postgres:16
+    container_name: legal_chatbot_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: legal_chatbot
+      LEGAL_OWNER_PASSWORD: ${LEGAL_OWNER_PASSWORD:?đặt LEGAL_OWNER_PASSWORD trong .env}
+      LEGAL_APP_PASSWORD: ${LEGAL_APP_PASSWORD:?đặt LEGAL_APP_PASSWORD trong .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./scripts/db/docker-init.sh:/docker-entrypoint-initdb.d/001-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d legal_chatbot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: legal_chatbot_redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Chạy một lần mỗi khi khởi động: migration + cấp quyền, bằng vai trò sở hữu bảng.
+  migrate:
+    build: .
+    container_name: legal_chatbot_migrate
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://legal_owner:${LEGAL_OWNER_PASSWORD}@db:5432/legal_chatbot
+    command: ["python", "-m", "app.migrate", "--grants"]
+
+  api:
+    build: .
+    container_name: legal_chatbot_api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://legal_app:${LEGAL_APP_PASSWORD}@db:5432/legal_chatbot
+    ports:
+      # Đặt API_BIND=127.0.0.1 khi đã có reverse proxy (Nginx/Caddy) đứng trước.
+      - "${API_BIND:-0.0.0.0}:8000:8000"
+
+  # Công cụ quản trị, chỉ chạy khi gọi: docker compose run --rm tools python -m ingest.load ...
+  # Dùng vai trò sở hữu bảng; thư mục data/ của máy được gắn vào /app/data (chỉ đọc).
+  tools:
+    build: .
+    profiles: ["tools"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://legal_owner:${LEGAL_OWNER_PASSWORD}@db:5432/legal_chatbot
+    volumes:
+      - ./data:/app/data:ro
+    entrypoint: []
+    command: ["python", "-m", "app.admin", "list-tenants"]
+
+volumes:
+  db_data:

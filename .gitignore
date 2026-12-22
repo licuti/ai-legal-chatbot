@@ -1,0 +1,38 @@
+# Bí mật
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.next/
+dist/
+
+# Dữ liệu (không đưa lên git)
+data/raw/*
+data/processed/*
+!data/raw/README.md
+!data/processed/README.md
+eval/results/*
+!eval/results/.gitkeep
+
+# Hệ điều hành / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Bản sao lưu DB và gói nén
+backup*.sql
+*.dump
+*.zip

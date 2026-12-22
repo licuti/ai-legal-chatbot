@@ -1,0 +1,63 @@
+# Triển khai lên VPS
+
+## Cách ưu tiên: Docker Compose
+
+```
+unzip ai-legal-chatbot.zip && cd ai-legal-chatbot
+bash deploy/docker-setup.sh        # lần đầu
+bash deploy/docker-update.sh       # sau khi đưa mã mới lên (giữ .env và dữ liệu)
+```
+
+`docker-setup.sh` tạo `.env` với mật khẩu ngẫu nhiên (không ghi đè nếu đã có), dựng và chạy `db`, `redis`, `migrate` (migration + cấp quyền, chạy một lần mỗi lần khởi động), `api`; chờ `/readyz`; nạp hai luật mẫu; tạo tenant thử và **in khóa `sk_` một lần**.
+
+- PostgreSQL có hai vai trò: `legal_owner` (migration, nạp luật, quản trị) và `legal_app` (API, không sở hữu bảng nên row-level security có hiệu lực).
+- Chỉ cổng 8000 của API được công bố; DB và Redis nằm trong mạng nội bộ. Đặt `API_BIND=127.0.0.1` trong `.env` khi đã có reverse proxy.
+- Lệnh quản trị chạy qua dịch vụ `tools` (vai trò chủ sở hữu; thư mục `data/` gắn chỉ đọc vào `/app/data`):
+  ```
+  docker compose run --rm tools python -m app.admin list-tenants
+  docker compose run --rm tools python -m app.admin create-key --tenant <ID> --kind pk
+  docker compose run --rm tools python -m ingest.load /app/data/processed/X.chunks.jsonl --doc-number ... --title ... --effective-from ... --fields ...
+  docker compose run --rm tools python -m ingest.embed
+  docker compose run --rm -e SK="$SK" tools python -m eval.smoke --base http://api:8000
+  ```
+- Cấu hình (`LLM_*`, `EMBEDDING_*`, `RERANK_*`) đặt trong `.env` rồi `docker compose up -d`.
+- Điều khiển: `docker compose ps | logs -f api | restart api | down`. **`down -v` xóa cả dữ liệu.**
+- Mật khẩu CSDL được ghi vào volume lần đầu; xóa `.env` rồi chạy lại script sẽ sinh mật khẩu không khớp volume cũ.
+- Sao lưu: `docker compose exec -T db pg_dump -U postgres legal_chatbot > backup.sql`.
+- Chưa được chạy thử trên máy thật khi viết (môi trường phát triển không có Docker daemon).
+
+## Cách không dùng Docker (Debian/Ubuntu)
+
+
+1. Đưa file `ai-legal-chatbot.zip` lên VPS (tab Filesystem của dashboard, hoặc `scp`).
+2. Trong terminal của VPS:
+   ```
+   unzip ai-legal-chatbot.zip && cd ai-legal-chatbot
+   bash deploy/setup-vps.sh
+   ```
+   Script cài PostgreSQL và Python, tạo `.env` với mật khẩu ngẫu nhiên, chạy migration, nạp Bộ luật Lao động 2019 và Luật BHXH 2024, tạo tenant thử và **in khóa API một lần** (hãy lưu lại), rồi chạy dịch vụ ở cổng 8000.
+3. Thử:
+   ```
+   curl -s localhost:8000/readyz
+   curl -s localhost:8000/v1/chat -H "Authorization: Bearer <khóa sk_...>" \
+     -H "Content-Type: application/json" -d '{"question":"Thời giờ làm việc bình thường là bao nhiêu giờ một ngày?"}'
+   ```
+4. Điều khiển dịch vụ: `bash deploy/run.sh status|restart|stop|logs`. Dịch vụ chạy nền bằng `nohup`, **không tự khởi động lại khi VPS khởi động lại**; chưa có systemd/TLS/reverse proxy.
+
+Lưu ý:
+- `LLM_PROVIDER=extractive` chỉ trích nguyên văn đoạn luật. Muốn dùng Claude: sửa `.env` thành `LLM_PROVIDER=anthropic` và đặt `LLM_API_KEY`, rồi `bash deploy/run.sh restart`.
+- `.env` chứa mật khẩu; đừng gửi hay đưa lên kho mã.
+- Muốn gọi từ bên ngoài phải mở cổng 8000 (tab Ports) và nên đặt sau HTTPS trước khi cho người khác dùng.
+- Dịch vụ chạy bằng vai trò CSDL `legal_app` (không sở hữu bảng) để row-level security có hiệu lực; migration, nạp luật và quản trị dùng `ADMIN_DATABASE_URL`.
+
+## Nhúng thử widget
+
+1. Đăng ký domain trang thử: `curl -X POST localhost:8000/v1/tenant/origins -H "Authorization: Bearer <sk_...>" -H "Content-Type: application/json" -d '{"origin":"http://localhost:8080"}'`
+2. Tạo khóa công khai: `curl -X POST localhost:8000/v1/tenant/keys -H "Authorization: Bearer <sk_...>" -H "Content-Type: application/json" -d '{"kind":"pk","label":"web"}'`
+3. Sửa `deploy/widget-demo.html` (địa chỉ API và `pk_...`), mở bằng một máy chủ tĩnh ở `http://localhost:8080` (ví dụ `python3 -m http.server 8080 --directory deploy`).
+
+## Các cách chạy khác
+
+- **systemd:** `deploy/legal-chatbot.service` (tự khởi động lại; sửa đường dẫn và User trước).
+- **Docker Compose:** xem đầu file này. Chưa được chạy thử trên máy thật (môi trường phát triển không có Docker daemon).
+- Sau khi thêm migration mới: chạy lại `python -m app.migrate` bằng vai trò chủ sở hữu và `scripts/db/grants.sql`.

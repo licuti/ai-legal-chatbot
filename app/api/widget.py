@@ -1,0 +1,128 @@
+"""Widget nhúng: khóa công khai (pk_) đổi lấy token phiên ngắn hạn, rồi hỏi đáp bằng token.
+
+Bảo vệ: (1) pk_ chỉ có tác dụng với Origin đã đăng ký của tenant; (2) token gắn với Origin và phiên,
+hết hạn sau widget_token_ttl_seconds; (3) giới hạn tốc độ theo phiên và theo tenant.
+Lưu ý: Origin do trình duyệt gửi, chỉ chặn việc nhúng trái phép từ trình duyệt; kẻ gọi trực tiếp bằng
+máy chủ có thể giả Origin, nên giới hạn tốc độ là lớp bảo vệ chính chống lạm dụng khóa pk_.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Header
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from app import widget_token
+from app.api.chat import SSE_HEADERS, get_llm
+from app.auth import bearer_token, lookup_key
+from app.config import Settings, get_settings
+from app.db import connect
+from app.errors import ApiError
+from app.llm import LLMProvider
+from app.origins import normalize_origin
+from app.ratelimit import RateLimiter, enforce, get_rate_limiter
+from app.service import begin_stream, handle_chat, run_stream
+
+router = APIRouter(tags=["widget"])
+
+WIDGET_JS = Path(__file__).resolve().parent.parent / "static" / "widget.js"
+SESSION_ID_MAX = 128
+
+
+class SessionRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=SESSION_ID_MAX)
+
+
+class WidgetChatRequest(BaseModel):
+    question: str = Field(min_length=1)
+    as_of: date | None = None
+
+
+def _request_origin(origin: str | None) -> str:
+    normalized = normalize_origin(origin)
+    if normalized is None:
+        raise ApiError(403, "origin_required",
+                       "Thiếu hoặc sai header Origin; widget chỉ chạy trong trình duyệt.")
+    return normalized
+
+
+@router.get("/widget.js", include_in_schema=False)
+def widget_js() -> FileResponse:
+    return FileResponse(WIDGET_JS, media_type="application/javascript; charset=utf-8",
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.post("/v1/widget/session")
+def create_session(
+    body: SessionRequest | None = None,
+    authorization: str | None = Header(default=None),
+    origin: str | None = Header(default=None),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> dict:
+    principal = lookup_key(bearer_token(authorization))
+    if principal.kind != "pk":
+        raise ApiError(403, "wrong_key_type", "Endpoint này chỉ nhận khóa công khai (pk_).")
+    request_origin = _request_origin(origin)
+
+    with connect(principal.tenant_id) as conn:
+        allowed = {r["origin"] for r in conn.execute(
+            "SELECT origin FROM tenant_origins WHERE tenant_id = %s", (principal.tenant_id,)).fetchall()}
+    if request_origin not in {normalize_origin(o) for o in allowed}:
+        raise ApiError(403, "origin_not_allowed", "Domain này chưa được đăng ký để nhúng widget.")
+
+    enforce(limiter, (f"wsession:{principal.key_id}", settings.rate_limit_per_minute))
+    session_id = (body.session_id if body and body.session_id else uuid.uuid4().hex)
+    token = widget_token.issue(principal.tenant_id, principal.key_id, request_origin, session_id,
+                               settings.widget_token_ttl_seconds)
+    return {"token": token, "session_id": session_id, "expires_in": settings.widget_token_ttl_seconds}
+
+
+def _widget_session(authorization: str | None, origin: str | None, settings: Settings,
+                    limiter: RateLimiter) -> widget_token.WidgetSession:
+    """Kiểm tra token phiên + Origin và áp giới hạn tốc độ; dùng chung cho chat thường và chat luồng."""
+    try:
+        session = widget_token.verify(bearer_token(authorization))
+    except widget_token.TokenError as exc:
+        raise ApiError(401, "invalid_session", f"Phiên widget không hợp lệ: {exc}.") from exc
+    if _request_origin(origin) != session.origin:
+        raise ApiError(403, "origin_mismatch", "Origin không khớp với phiên widget.")
+    enforce(
+        limiter,
+        (f"wsess:{session.session_id}", settings.rate_limit_per_minute),
+        (f"tenant:{session.tenant_id}", settings.rate_limit_tenant_per_minute),
+    )
+    return session
+
+
+@router.post("/v1/widget/chat")
+def widget_chat(
+    body: WidgetChatRequest,
+    authorization: str | None = Header(default=None),
+    origin: str | None = Header(default=None),
+    provider: LLMProvider = Depends(get_llm),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> dict:
+    session = _widget_session(authorization, origin, settings, limiter)
+    return handle_chat(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
+                       as_of=body.as_of, provider=provider, settings=settings)
+
+
+@router.post("/v1/widget/chat/stream")
+def widget_chat_stream(
+    body: WidgetChatRequest,
+    authorization: str | None = Header(default=None),
+    origin: str | None = Header(default=None),
+    provider: LLMProvider = Depends(get_llm),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> StreamingResponse:
+    session = _widget_session(authorization, origin, settings, limiter)
+    plan = begin_stream(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
+                        as_of=body.as_of, settings=settings)
+    return StreamingResponse(run_stream(plan, provider), media_type="text/event-stream", headers=SSE_HEADERS)

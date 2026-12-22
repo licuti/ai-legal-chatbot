@@ -1,0 +1,66 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.auth import Principal, authenticate
+from app.config import Settings, get_settings
+from app.errors import ApiError
+from app.llm import LLMError, LLMProvider, get_provider
+from app.ratelimit import RateLimiter, enforce, get_rate_limiter
+from app.service import begin_stream, handle_chat, run_stream
+
+router = APIRouter(prefix="/v1", tags=["chat"])
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}  # no: tắt bộ đệm của Nginx
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, max_length=128)
+    user_ref: str | None = Field(default=None, max_length=128)
+    as_of: date | None = None
+
+
+def get_llm(settings: Settings = Depends(get_settings)) -> LLMProvider:
+    try:
+        return get_provider(settings)
+    except LLMError as exc:
+        raise ApiError(503, "llm_unavailable", str(exc)) from exc
+
+
+@router.post("/chat")
+def chat(
+    body: ChatRequest,
+    principal: Principal = Depends(authenticate),
+    provider: LLMProvider = Depends(get_llm),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> dict:
+    enforce(
+        limiter,
+        (f"key:{principal.key_id}", settings.rate_limit_per_minute),
+        (f"tenant:{principal.tenant_id}", settings.rate_limit_tenant_per_minute),
+    )
+    return handle_chat(tenant_id=principal.tenant_id, question=body.question, session_id=body.session_id,
+                       as_of=body.as_of, provider=provider, settings=settings)
+
+
+@router.post("/chat/stream")
+def chat_stream(
+    body: ChatRequest,
+    principal: Principal = Depends(authenticate),
+    provider: LLMProvider = Depends(get_llm),
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> StreamingResponse:
+    """Như /v1/chat nhưng phát dần bằng Server-Sent Events (xem docs/11)."""
+    enforce(
+        limiter,
+        (f"key:{principal.key_id}", settings.rate_limit_per_minute),
+        (f"tenant:{principal.tenant_id}", settings.rate_limit_tenant_per_minute),
+    )
+    plan = begin_stream(tenant_id=principal.tenant_id, question=body.question, session_id=body.session_id,
+                        as_of=body.as_of, settings=settings)
+    return StreamingResponse(run_stream(plan, provider), media_type="text/event-stream", headers=SSE_HEADERS)

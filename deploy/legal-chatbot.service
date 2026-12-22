@@ -1,0 +1,17 @@
+# systemd: sao chép vào /etc/systemd/system/, sửa đường dẫn và User, rồi:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now legal-chatbot
+[Unit]
+Description=AI Legal Chatbot API
+After=network.target postgresql.service
+
+[Service]
+User=user
+WorkingDirectory=/home/user/ai-legal-chatbot
+EnvironmentFile=/home/user/ai-legal-chatbot/.env
+ExecStart=/home/user/ai-legal-chatbot/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=3
+# Nhiều tiến trình thì đặt RATE_LIMIT_BACKEND=redis trong .env (cần Redis), nếu không giới hạn tốc độ tính riêng từng tiến trình.
+
+[Install]
+WantedBy=multi-user.target
