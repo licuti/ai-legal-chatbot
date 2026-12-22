@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
@@ -42,6 +43,27 @@ class LLMProvider(Protocol):
 
 class LLMError(Exception):
     pass
+
+
+class _Deadline:
+    """Giới hạn thời gian chờ chữ tiếp theo của mô hình.
+
+    Timeout của httpx chỉ tính giữa hai lần nhận dữ liệu; nhà cung cấp gửi dòng trống giữ kết nối thì nó
+    không bao giờ hết hạn.
+    """
+
+    def __init__(self, seconds: float) -> None:
+        self._seconds = seconds
+        self.reset()
+
+    def reset(self) -> None:
+        self._end = time.monotonic() + self._seconds
+
+    def watch(self, lines: Iterator[str]) -> Iterator[str]:
+        for line in lines:
+            if time.monotonic() > self._end:
+                raise LLMError("LLM quá thời gian chờ.")
+            yield line
 
 
 SYSTEM_CORE = """Bạn là trợ lý tra cứu pháp luật Việt Nam. Quy tắc bắt buộc:
@@ -88,6 +110,7 @@ class AnthropicProvider:
             raise LLMError("Thiếu LLM_API_KEY.")
         self._model = model
         self._max_tokens = max_tokens
+        self._timeout = timeout
         self._client = httpx.Client(timeout=timeout, transport=transport, headers={
             "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json",
         })
@@ -105,13 +128,13 @@ class AnthropicProvider:
 
     def stream(self, req: AnswerRequest) -> Iterator[str]:
         """Phát từng mẩu văn bản (Server-Sent Events của API Messages)."""
-        got_text = False
+        got_text, deadline = False, _Deadline(self._timeout)
         try:
             with self._client.stream("POST", self.URL, json={**self._payload(req), "stream": True}) as resp:
                 if resp.status_code >= 400:
                     resp.read()
                     raise LLMError(f"Gọi LLM thất bại: HTTP {resp.status_code}")
-                for line in resp.iter_lines():
+                for line in deadline.watch(resp.iter_lines()):
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -125,6 +148,7 @@ class AnthropicProvider:
                         text = event["delta"].get("text", "")
                         if text:
                             got_text = True
+                            deadline.reset()
                             yield text
         except (httpx.HTTPError, ValueError) as exc:
             raise LLMError(f"Gọi LLM thất bại: {exc.__class__.__name__}") from exc
@@ -140,9 +164,9 @@ class AnthropicProvider:
 
     def _send(self, payload: dict) -> str:
         try:
-            resp = self._client.post(self.URL, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+            with self._client.stream("POST", self.URL, json=payload) as resp:
+                resp.raise_for_status()
+                data = json.loads("\n".join(_Deadline(self._timeout).watch(resp.iter_lines())))
         except (httpx.HTTPError, ValueError) as exc:
             raise LLMError(f"Gọi LLM thất bại: {exc.__class__.__name__}") from exc
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
@@ -163,6 +187,7 @@ class OpenAIProvider:
             raise LLMError("Thiếu LLM_MODEL_ANSWER.")
         self._model = model
         self._max_tokens = max_tokens
+        self._timeout = timeout
         self._reasoning_effort = reasoning_effort
         base = (base_url or self.DEFAULT_BASE).rstrip("/")
         self._url = f"{base}/chat/completions"
@@ -188,13 +213,13 @@ class OpenAIProvider:
 
     def stream(self, req: AnswerRequest) -> Iterator[str]:
         """Phát từng mẩu văn bản (Server-Sent Events tương thích OpenAI)."""
-        got_text = False
+        got_text, deadline = False, _Deadline(self._timeout)
         try:
             with self._client.stream("POST", self._url, json={**self._payload(req), "stream": True}) as resp:
                 if resp.status_code >= 400:
                     resp.read()
                     raise LLMError(f"Gọi LLM thất bại: HTTP {resp.status_code}")
-                for line in resp.iter_lines():
+                for line in deadline.watch(resp.iter_lines()):
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -209,6 +234,7 @@ class OpenAIProvider:
                     text = (choices[0].get("delta") or {}).get("content") or ""
                     if text:
                         got_text = True
+                        deadline.reset()
                         yield text
         except (httpx.HTTPError, ValueError) as exc:
             raise LLMError(f"Gọi LLM thất bại: {exc.__class__.__name__}") from exc
@@ -224,9 +250,9 @@ class OpenAIProvider:
 
     def _send(self, payload: dict) -> str:
         try:
-            resp = self._client.post(self._url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+            with self._client.stream("POST", self._url, json=payload) as resp:
+                resp.raise_for_status()
+                data = json.loads("\n".join(_Deadline(self._timeout).watch(resp.iter_lines())))
         except (httpx.HTTPError, ValueError) as exc:
             raise LLMError(f"Gọi LLM thất bại: {exc.__class__.__name__}") from exc
         choices = data.get("choices") or []

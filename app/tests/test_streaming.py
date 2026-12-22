@@ -1,4 +1,5 @@
 import json
+import time
 
 import httpx
 import pytest
@@ -7,7 +8,14 @@ from fastapi.testclient import TestClient
 from app.admin import create_key, create_tenant
 from app.api.chat import get_llm
 from app.config import Settings
-from app.llm import AnswerRequest, AnthropicProvider, ExtractiveProvider, LLMError, iter_answer
+from app.llm import (
+    AnswerRequest,
+    AnthropicProvider,
+    ExtractiveProvider,
+    LLMError,
+    OpenAIProvider,
+    iter_answer,
+)
 from app.main import create_app
 
 ORIGIN = "https://www.congty.vn"
@@ -60,6 +68,36 @@ def test_anthropic_stream_errors():
         list(_anthropic(lambda r: httpx.Response(200, text=err)).stream(REQ))
     with pytest.raises(LLMError):  # không có chữ nào
         list(_anthropic(lambda r: httpx.Response(200, text=_sse_body({"type": "message_stop"}))).stream(REQ))
+
+
+class _KeepAlive(httpx.SyncByteStream):
+    """Phát `head` rồi chỉ gửi dòng trống, như nhà cung cấp quá tải giữ kết nối."""
+
+    def __init__(self, head=b""):
+        self._head = head
+
+    def __iter__(self):
+        yield self._head
+        for _ in range(200):
+            time.sleep(0.01)
+            yield b"\n"
+
+
+OPENAI_TEXT = b'data: {"choices": [{"delta": {"content": "a"}}]}\n\n'
+
+
+@pytest.mark.parametrize("cls, call, head", [
+    (AnthropicProvider, "generate", b""), (OpenAIProvider, "generate", b""),
+    (AnthropicProvider, "stream", b""), (OpenAIProvider, "stream", b""),
+    (OpenAIProvider, "stream", OPENAI_TEXT),  # treo giữa câu trả lời
+])
+def test_keep_alive_lines_do_not_hang(cls, call, head):
+    provider = cls("k", "m", timeout=0.1, transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, stream=_KeepAlive(head))))
+    started = time.monotonic()
+    with pytest.raises(LLMError, match="quá thời gian"):
+        list(getattr(provider, call)(REQ))
+    assert time.monotonic() - started < 1
 
 
 def test_iter_answer_falls_back_to_generate():

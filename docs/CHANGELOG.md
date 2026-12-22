@@ -22,6 +22,7 @@
 - Bộ luật Lao động nạp thành ba phiên bản theo thời gian (`python -m ingest.consolidate`, `ingest/amendments/45-2019-qh14.json`): sửa Điều 59, 61, 154 từ 01/01/2026 và Điều 139 (nghỉ thai sản 07 tháng khi sinh con thứ hai) từ 01/7/2026 (ADR 0009).
 
 ### Fixed
+- Nhà cung cấp LLM gửi dòng trống giữ kết nối làm câu hỏi treo vô hạn. `LLM_TIMEOUT_SECONDS` nay giới hạn cả thời gian chờ chữ tiếp theo (luồng) và cả câu trả lời (không luồng).
 - Mô hình suy luận dùng hết 1200 token cho phần suy nghĩ nên câu trả lời bị cắt hoặc rỗng (lỗi 502). Giới hạn nay là `LLM_MAX_TOKENS`, mặc định 4000. Thêm `LLM_REASONING_EFFORT` (tùy chọn) để giảm phần suy nghĩ.
 
 ### Quality
