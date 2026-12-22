@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Hội thoại
+- Chatbot hiểu câu hỏi nối tiếp: client gửi kèm `history`, câu mới được viết lại cho đủ nghĩa trước khi tra cứu. Máy chủ không lưu hội thoại (ADR 0011).
+- Hỏi lại khi thiếu dữ kiện: `clarifying_questions` và trạng thái mới `needs_clarification`.
+- `python -m eval.conversation` và bộ `eval/golden/conversation.jsonl` để đo hai việc trên.
+
 ### Giao diện
 - Trang công khai: giới thiệu (`/`), đăng ký dùng thử (`/dang-ky`), điều khoản (`/dieu-khoan`, **bản nháp chờ luật sư**). Đặt `PUBLIC_DEMO_KEY` để bật ô hỏi thử bằng widget thật.
 - Đăng ký ghi vào `signup_requests`; người vận hành duyệt bằng `python -m app.admin list-signups` và `approve-signup` rồi gửi khóa qua email. Chưa gửi email tự động.

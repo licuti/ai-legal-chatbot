@@ -13,7 +13,7 @@ Danh sách các vấn đề đã nhận diện nhưng chưa giải quyết xong.
 | A2 | Hỏi theo thời điểm xảy ra sự việc (luật tại thời điểm X) | P1 | Tham số `as_of`; lọc hiệu lực theo ngày | `02` mục 3.1, `01` mục 3 | | Mở |
 | A3 | Tiếng Việt thực tế: không dấu, viết tắt, từ đời thường | P1 | Chuẩn hóa câu hỏi; thêm câu hỏi kiểu này vào bộ chuẩn | `01` mục 3, `04` mục 1 | | Mở |
 | A4 | Nguồn ngoài văn bản luật: công văn hướng dẫn, án lệ, văn bản địa phương | P2 | Quyết định phạm vi nguồn; nếu không nạp thì bot nêu rõ giới hạn | `02` mục 3.3 | | Mở |
-| A5 | Hội thoại nhiều lượt: nhớ ngữ cảnh, giới hạn độ dài, đổi chủ đề | P2 | Thiết kế tóm tắt ngữ cảnh và giới hạn | | | Mở |
+| A5 | Hội thoại nhiều lượt: nhớ ngữ cảnh, giới hạn độ dài, đổi chủ đề | P2 | Client gửi 3 lượt gần nhất, viết lại câu hỏi nối tiếp; đo bằng `eval.conversation` | ADR 0011 | | Đã làm, cần thử với người dùng thật |
 | A6 | Tải file lên để hỏi (hợp đồng, quyết định sa thải) | P3 | Cân nhắc sau khi có khách; làm tăng rủi ro dữ liệu cá nhân | `05` mục 4 | | Hoãn |
 | A7 | Bước phân loại câu hỏi vào lĩnh vực (lọc sai làm truy xuất sai) | P1 | Xây bước phân loại; bộ câu hỏi thử riêng; đo tỷ lệ lọc nhầm | `01` mục 10.5, `04` mục 7.2 | | Mở |
 | A8 | Danh mục lĩnh vực, gợi ý chọn nhanh và ngưỡng kiểm chứng; chọn các lĩnh vực đầu tiên | P1 | Chốt lĩnh vực đầu tiên sau phỏng vấn khách; ghi ngưỡng | `02` mục 3.4, ADR 0005 | | Đã quyết (tạm thời, xem `00` mục 5.2; xác nhận sau D1) |

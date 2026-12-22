@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.auth import Principal, authenticate
 from app.config import Settings, get_settings
+from app.conversation import Turn
 from app.errors import ApiError
 from app.llm import LLMError, LLMProvider, get_provider
 from app.ratelimit import RateLimiter, enforce, get_rate_limiter
@@ -16,11 +18,27 @@ router = APIRouter(prefix="/v1", tags=["chat"])
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}  # no: tắt bộ đệm của Nginx
 
 
+class HistoryTurn(BaseModel):
+    """Một lượt trước do client gửi kèm; máy chủ không lưu và chỉ dùng vài lượt cuối."""
+
+    question: str = Field(min_length=1, max_length=8000)
+    answer: str = Field(default="", max_length=40000)
+    clarifying_questions: list[str] = Field(default_factory=list, max_length=10)
+
+
+History = Annotated[list[HistoryTurn], Field(default_factory=list, max_length=20)]
+
+
+def to_turns(history: list[HistoryTurn]) -> list[Turn]:
+    return [Turn(t.question, t.answer, t.clarifying_questions) for t in history]
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1)
     session_id: str | None = Field(default=None, max_length=128)
     user_ref: str | None = Field(default=None, max_length=128)
     as_of: date | None = None
+    history: History
 
 
 def get_llm(settings: Settings = Depends(get_settings)) -> LLMProvider:
@@ -44,7 +62,8 @@ def chat(
         (f"tenant:{principal.tenant_id}", settings.rate_limit_tenant_per_minute),
     )
     return handle_chat(tenant_id=principal.tenant_id, question=body.question, session_id=body.session_id,
-                       as_of=body.as_of, provider=provider, settings=settings)
+                       as_of=body.as_of, provider=provider, settings=settings,
+                       history=to_turns(body.history))
 
 
 @router.post("/chat/stream")
@@ -62,5 +81,6 @@ def chat_stream(
         (f"tenant:{principal.tenant_id}", settings.rate_limit_tenant_per_minute),
     )
     plan = begin_stream(tenant_id=principal.tenant_id, question=body.question, session_id=body.session_id,
-                        as_of=body.as_of, settings=settings)
+                        as_of=body.as_of, settings=settings, provider=provider,
+                        history=to_turns(body.history))
     return StreamingResponse(run_stream(plan, provider), media_type="text/event-stream", headers=SSE_HEADERS)
