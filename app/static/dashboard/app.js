@@ -281,6 +281,7 @@
     var names = {}, list = $('plan-list'), box = $('invoices'); clear(list); clear(box);
     b.plans.forEach(function (p) { names[p.code] = p.name; });
     var billed = b.invoices.some(function (v) { return v.status === 'unpaid' && v.plan === b.requested_plan; });
+    $('price-note').hidden = !b.prices_provisional;
     $('plan-note').hidden = !b.requested_plan || billed;
     if (b.requested_plan) $('plan-note').textContent = 'Đã nhận yêu cầu chuyển sang gói ' + (names[b.requested_plan] || b.requested_plan) + '. Hóa đơn sẽ hiện bên dưới sau khi hai bên thống nhất.';
     b.plans.forEach(function (p) {

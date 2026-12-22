@@ -9,7 +9,7 @@ from app.auth import Principal, authenticate
 from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
-from app.plans import PAID_CODES, PLANS
+from app.plans import PAID_CODES, PLANS, PRICES_PROVISIONAL
 
 router = APIRouter(prefix="/v1/tenant/billing", tags=["billing"])
 
@@ -35,7 +35,8 @@ def billing(principal: Principal = Depends(authenticate),
             (principal.tenant_id,)).fetchall()
     bank = {"bank": settings.bank_name, "account": settings.bank_account_number,
             "holder": settings.bank_account_name}
-    return {"plan": plan, "plans": PLANS, "requested_plan": pending["plan"] if pending else None,
+    return {"plan": plan, "plans": PLANS, "prices_provisional": PRICES_PROVISIONAL,
+            "requested_plan": pending["plan"] if pending else None,
             "invoices": invoices, "bank": bank if all(bank.values()) else None}
 
 

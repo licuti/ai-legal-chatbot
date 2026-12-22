@@ -21,6 +21,7 @@
       $('fields').appendChild(el('li', f.status === 'not_available' ? { 'class': 'off' } : {},
         [el('span', { text: f.name }), el('span', { text: STATUS[f.status] || f.status })]));
     });
+    $('price-note').hidden = !info.prices_provisional;
     info.plans.forEach(function (p) {
       $('plans').appendChild(el('div', { 'class': 'plan' }, [
         el('h3', { text: p.name }), el('p', { 'class': 'price', text: price(p.price_vnd_month) }), el('p', { text: p.summary }),

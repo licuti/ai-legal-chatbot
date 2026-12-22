@@ -60,6 +60,7 @@ def test_signup_is_rate_limited(client):
 def test_plan_request_invoice_and_payment(client, conn, tenant):
     url, h = "/v1/tenant/billing", tenant["h"]
     first = client.get(url, headers=h).json()
+    assert first["prices_provisional"] == client.get("/v1/site").json()["prices_provisional"]
     assert first["plan"] == "trial" and first["invoices"] == [] and first["bank"] is None
     for plan in ("api", "widget"):  # gửi lại thì thay yêu cầu đang chờ
         assert client.post(f"{url}/plan-request", json={"plan": plan}, headers=h).status_code == 202

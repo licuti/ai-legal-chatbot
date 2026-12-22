@@ -12,7 +12,7 @@
 ### Giao diện
 - Trang công khai: giới thiệu (`/`), đăng ký dùng thử (`/dang-ky`), điều khoản (`/dieu-khoan`, **bản nháp chờ luật sư**). Đặt `PUBLIC_DEMO_KEY` để bật ô hỏi thử bằng widget thật.
 - Đăng ký ghi vào `signup_requests`; người vận hành duyệt bằng `python -m app.admin list-signups` và `approve-signup` rồi gửi khóa qua email. Chưa gửi email tự động.
-- Dashboard thêm mục Gói và thanh toán: yêu cầu đổi gói, hóa đơn chuyển khoản (`BANK_*`). Lập và xác nhận hóa đơn bằng `create-invoice`, `mark-paid`. Tên và giá gói ở `app/plans.py`, giá chưa chốt; hạn mức theo gói chưa được áp.
+- Dashboard thêm mục Gói và thanh toán: yêu cầu đổi gói, hóa đơn chuyển khoản (`BANK_*`). Lập và xác nhận hóa đơn bằng `create-invoice`, `mark-paid`. Tên và giá gói ở `app/plans.py` là số mẫu (Cơ bản 990.000 đ, Chuyên nghiệp 2.490.000 đ mỗi tháng), giao diện ghi "Giá tạm tính" tới khi đặt `PRICES_PROVISIONAL = False`; hạn mức theo gói chưa được áp.
 - Migration `0004_signup_billing.sql`. Widget chạy được trên trang có CSP không cho style nội tuyến; thêm `LegalChatWidget.ask(câu hỏi)`.
 - Widget: câu trả lời đọc từ đầu (trước đây tự cuộn xuống cuối), trình bày khoản/điểm, bấm số trích dẫn để mở điều luật, câu hỏi gợi ý theo lĩnh vực, giữ hội thoại trong tab, nút đánh giá, sao chép, dừng, thử lại; toàn màn hình trên điện thoại. Hiện đúng câu miễn trừ và kênh liên hệ của tenant.
 - Dashboard: chia bốn mục, danh sách việc cần thiết lập, biểu đồ và tỷ lệ hữu ích, công cụ tạo mã nhúng có xem trước.
