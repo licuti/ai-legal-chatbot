@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI pháp lý: hỏi đáp luật có dẫn điều khoản cho trang web của bạn</title>
+  <meta name="description" content="Chatbot hỏi đáp pháp luật Việt Nam để gắn vào trang web, mỗi câu trả lời dẫn đúng điều luật làm căn cứ.">
+  <link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+  <a class="skip" href="#noi-dung">Tới nội dung chính</a>
+  <header class="bar">
+    <a class="brand" href="/">AI pháp lý</a>
+    <nav aria-label="Chính">
+      <a class="wide" href="/#cach-tra-loi">Cách trả lời</a>
+      <a class="wide" href="/#goi">Gói dịch vụ</a>
+      <a href="/dashboard">Đăng nhập</a>
+      <a class="cta" href="/dang-ky">Đăng ký dùng thử</a>
+    </nav>
+  </header>
+
+  <main id="noi-dung">
+    <section class="hero">
+      <div class="pitch">
+        <h1>Khách hỏi luật, trang web của bạn trả lời kèm đúng điều khoản</h1>
+        <p class="lead">Chatbot tra cứu pháp luật Việt Nam cho công ty luật, phần mềm nhân sự và phòng nhân sự. Gắn vào trang web bằng một dòng mã.</p>
+        <form id="try" class="try" hidden>
+          <label for="try-q">Hỏi thử ngay</label>
+          <div><input id="try-q" maxlength="500" placeholder="Thời gian thử việc tối đa là bao lâu?"><button type="submit">Hỏi</button></div>
+        </form>
+        <p class="go"><a class="cta" href="/dang-ky">Đăng ký dùng thử</a></p>
+      </div>
+
+      <figure class="proof">
+        <div class="law">
+          <h2>Điều 113. Nghỉ hằng năm</h2>
+          <p>1. Người lao động làm việc đủ 12 tháng cho một người sử dụng lao động thì được nghỉ hằng năm, hưởng nguyên lương theo hợp đồng lao động như sau:</p>
+          <p class="pt"><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></p>
+          <p class="pt">b) 14 ngày làm việc đối với người lao động chưa thành niên, lao động là người khuyết tật, người làm nghề, công việc nặng nhọc, độc hại, nguy hiểm;</p>
+        </div>
+        <div class="chat">
+          <p class="q">Tôi làm văn phòng đủ một năm thì được nghỉ phép mấy ngày?</p>
+          <p class="a">Bạn được nghỉ 12 ngày làm việc, hưởng nguyên&nbsp;lương.&nbsp;<b>1</b><small><b>1</b> Điều 113, Bộ luật Lao động 2019</small></p>
+        </div>
+        <figcaption>Minh họa một câu trả lời. Người hỏi bấm vào số để đọc nguyên văn điều luật.</figcaption>
+      </figure>
+    </section>
+
+    <section id="cach-tra-loi" class="band">
+      <h2>Chatbot chỉ nói điều luật có nói</h2>
+      <dl class="rules">
+        <div><dt>Tìm được căn cứ</dt><dd>Trả lời bằng lời dễ hiểu, gắn số vào từng ý. Mỗi số mở ra điều luật tương ứng và ngày có hiệu lực.</dd></div>
+        <div><dt>Không đủ căn cứ</dt><dd>Nói rõ là chưa đủ căn cứ và gợi ý người hỏi nêu thêm tình huống, thay vì đoán.</dd></div>
+        <div><dt>Vụ việc rủi ro cao</dt><dd>Với khởi kiện, hình sự hay tranh chấp đất, chatbot đưa số điện thoại hoặc email người tư vấn của bạn.</dd></div>
+      </dl>
+    </section>
+
+    <section class="band">
+      <h2>Lĩnh vực đang có</h2>
+      <p class="sub">Lĩnh vực thử nghiệm đã có dữ liệu luật nhưng chưa được luật sư xác nhận. Widget báo rõ điều này dưới câu trả lời.</p>
+      <ul id="fields" class="fields"><li>Đang tải danh sách…</li></ul>
+    </section>
+
+    <section class="band">
+      <h2>Từ đăng ký đến khi chạy</h2>
+      <ol class="steps">
+        <li><b>Gửi đăng ký.</b> Cho biết trang web và lĩnh vực bạn cần.</li>
+        <li><b>Nhận khóa qua email.</b> Chúng tôi duyệt và tạo tài khoản với trang web bạn đã khai.</li>
+        <li><b>Dán một dòng mã.</b> Trang quản trị tạo sẵn mã theo màu và lời chào bạn chọn.
+          <code>&lt;script src="https://…/widget.js" data-key="pk_live_…" async&gt;&lt;/script&gt;</code></li>
+      </ol>
+    </section>
+
+    <section id="goi" class="band">
+      <h2>Gói dịch vụ</h2>
+      <div id="plans" class="plans"></div>
+    </section>
+  </main>
+  <footer class="foot">
+    <p>Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p>
+    <p><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></p>
+  </footer>
+  <script src="/site/site.js"></script>
+</body>
+</html>

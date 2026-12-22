@@ -6,5 +6,9 @@ GRANT INSERT, UPDATE ON api_keys TO legal_app;
 GRANT INSERT ON request_log TO legal_app;
 GRANT UPDATE (feedback, feedback_reason) ON request_log TO legal_app;
 GRANT UPDATE ON tenant_configs TO legal_app;
+-- Thông tin liên hệ người đăng ký: dịch vụ chỉ ghi, không đọc lại được.
+REVOKE SELECT ON signup_requests FROM legal_app;
+GRANT INSERT ON signup_requests TO legal_app;
+GRANT INSERT, UPDATE ON plan_requests TO legal_app;
 GRANT INSERT, DELETE ON tenant_fields, tenant_origins TO legal_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO legal_app;

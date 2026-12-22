@@ -294,7 +294,11 @@
     if (isOpen()) close(); else open();
   });
   toggle.setAttribute('aria-expanded', 'false');
-  root.appendChild(el('style', { text: css })); root.appendChild(panel); root.appendChild(toggle);
+  // adoptedStyleSheets không bị CSP style-src chặn; trình duyệt cũ thì dùng thẻ <style>.
+  try {
+    var sheet = new CSSStyleSheet(); sheet.replaceSync(css); root.adoptedStyleSheets = [sheet];
+  } catch (e) { root.appendChild(el('style', { text: css })); }
+  root.appendChild(panel); root.appendChild(toggle);
 
   function isOpen() { return panel.classList.contains('open'); }
 
@@ -574,5 +578,5 @@
   if (turns.length) input.placeholder = 'Hỏi câu khác, nêu đủ tình huống...';
   resize();
   document.body.appendChild(host);
-  window.LegalChatWidget = { open: open, close: close };
+  window.LegalChatWidget = { open: open, close: close, ask: function (q) { open(); submit(String(q).slice(0, MAX_LEN)); } };
 })();

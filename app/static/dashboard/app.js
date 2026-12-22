@@ -63,7 +63,7 @@
   }
 
   /* ---------- điều hướng giữa các mục (theo #) ---------- */
-  var VIEWS = ['tong-quan', 'cau-tra-loi', 'widget', 'khoa-api'];
+  var VIEWS = ['tong-quan', 'cau-tra-loi', 'widget', 'khoa-api', 'thanh-toan'];
   function route() {
     var id = location.hash.slice(1);
     if (VIEWS.indexOf(id) < 0) id = VIEWS[0];
@@ -156,13 +156,14 @@
   var GROUPS = [
     { id: 'answered', name: 'Trả lời có căn cứ', statuses: ['answered'] },
     { id: 'nobasis', name: 'Chưa đủ căn cứ', statuses: ['insufficient_basis'] },
+    { id: 'clarify', name: 'Hỏi lại để làm rõ', statuses: ['needs_clarification'] },
     { id: 'handoff', name: 'Nên gặp người tư vấn', statuses: ['handoff_recommended'] },
     { id: 'failed', name: 'Lỗi hoặc bị dừng', statuses: [] }
   ];
-  var STATUS_NAMES = { answered: 'Trả lời có căn cứ', insufficient_basis: 'Chưa đủ căn cứ',
+  var STATUS_NAMES = { answered: 'Trả lời có căn cứ', insufficient_basis: 'Chưa đủ căn cứ', needs_clarification: 'Hỏi lại để làm rõ',
     handoff_recommended: 'Nên gặp người tư vấn', llm_error: 'Lỗi tạo câu trả lời', aborted: 'Người hỏi dừng giữa chừng' };
   function groupOf(status) {
-    return GROUPS.filter(function (g) { return g.statuses.indexOf(status) >= 0; })[0] || GROUPS[3];
+    return GROUPS.filter(function (g) { return g.statuses.indexOf(status) >= 0; })[0] || GROUPS[GROUPS.length - 1];
   }
   function isoDay(d) {
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -274,10 +275,64 @@
     $('mock').className = 'mock ' + side;
   }
 
+  /* ---------- gói và hóa đơn ---------- */
+  function vnd(n) { return n.toLocaleString('vi-VN') + ' đ'; }
+  function renderBilling(b) {
+    var names = {}, list = $('plan-list'), box = $('invoices'); clear(list); clear(box);
+    b.plans.forEach(function (p) { names[p.code] = p.name; });
+    var billed = b.invoices.some(function (v) { return v.status === 'unpaid' && v.plan === b.requested_plan; });
+    $('plan-note').hidden = !b.requested_plan || billed;
+    if (b.requested_plan) $('plan-note').textContent = 'Đã nhận yêu cầu chuyển sang gói ' + (names[b.requested_plan] || b.requested_plan) + '. Hóa đơn sẽ hiện bên dưới sau khi hai bên thống nhất.';
+    b.plans.forEach(function (p) {
+      var state;
+      if (p.code === b.plan) state = el('span', { class: 'badge verified', text: 'Đang dùng' });
+      else if (p.code === b.requested_plan) state = el('span', { class: 'badge experimental', text: 'Đã yêu cầu' });
+      else if (p.price_vnd_month !== 0) {
+        state = el('button', { type: 'button', class: 'secondary', text: 'Yêu cầu gói này', 'aria-label': 'Yêu cầu gói ' + p.name });
+        state.addEventListener('click', function () {
+          state.disabled = true;
+          guard(api('POST', '/v1/tenant/billing/plan-request', { plan: p.code }).then(function () {
+            banner('Đã gửi yêu cầu gói ' + p.name + '.'); return loadBilling();
+          })).then(function () { state.disabled = false; });
+        });
+      }
+      var price = p.price_vnd_month === null ? 'Liên hệ báo giá' : p.price_vnd_month ? vnd(p.price_vnd_month) + '/tháng' : 'Miễn phí';
+      list.appendChild(el('li', {}, [el('div', {}, [el('b', { text: p.name }), el('span', { class: 'price', text: price }),
+        el('p', { class: 'hint', text: p.summary })]), state || null]));
+    });
+    if (!b.invoices.length) {
+      box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'Chưa có hóa đơn. Hóa đơn xuất hiện ở đây khi bạn chuyển sang gói trả phí.' })]));
+    }
+    b.invoices.forEach(function (v) { box.appendChild(renderInvoice(v, names, b.bank)); });
+  }
+  function renderInvoice(v, names, bank) {
+    var today = isoDay(new Date()), late = v.status === 'unpaid' && v.due_on < today;
+    var card = el('section', { class: 'invoice', 'aria-label': 'Hóa đơn ' + v.code }, [
+      el('div', { class: 'head' }, [
+        el('div', {}, [el('b', { class: 'amount', text: vnd(v.amount_vnd) }), el('div', { class: 'hint', text: 'Gói ' + (names[v.plan] || v.plan) + ', hóa đơn ' + v.code })]),
+        el('span', { class: 'badge ' + (v.status === 'paid' ? 'verified' : late ? 'late' : 'experimental'),
+          text: v.status === 'paid' ? 'Đã thanh toán' : late ? 'Quá hạn' : 'Chờ thanh toán' })])]);
+    if (v.status === 'paid') { card.appendChild(el('p', { class: 'hint', text: 'Nhận tiền ngày ' + new Date(v.paid_at).toLocaleDateString('vi-VN') })); return card; }
+    card.appendChild(el('p', { text: 'Hạn thanh toán: ' + viDay(v.due_on) + '.' }));
+    if (!bank) { card.appendChild(el('p', { class: 'hint', text: 'Thông tin chuyển khoản sẽ được gửi qua email.' })); return card; }
+    var rows = [['Ngân hàng', bank.bank], ['Số tài khoản', bank.account, 1], ['Chủ tài khoản', bank.holder],
+      ['Số tiền', vnd(v.amount_vnd), 1, String(v.amount_vnd)], ['Nội dung', v.code, 1]];
+    card.appendChild(el('dl', { class: 'bank' }, rows.map(function (r) {
+      var copy = null;
+      if (r[2]) {
+        copy = el('button', { type: 'button', class: 'link', text: 'Sao chép', 'aria-label': 'Sao chép ' + r[0].toLowerCase() });
+        copy.addEventListener('click', function () { copyFrom(function () { return r[3] || r[1]; }, 'Đã sao chép ' + r[0].toLowerCase() + '.'); });
+      }
+      return el('div', {}, [el('dt', { text: r[0] }), el('dd', {}, [el('span', { text: r[1] }), copy])]);
+    })));
+    card.appendChild(el('p', { class: 'hint', text: 'Ghi đúng nội dung chuyển khoản để khớp hóa đơn. Gói được kích hoạt sau khi chúng tôi xác nhận đã nhận tiền.' }));
+    return card;
+  }
+
   /* ---------- tải dữ liệu ---------- */
   function refresh() {
     return api('GET', '/v1/tenant').then(renderTenant).then(function () {
-      return Promise.all([loadKeys(), loadUsage()]);
+      return Promise.all([loadKeys(), loadUsage(), loadBilling()]);
     });
   }
   // Chỉ vẽ lại domain để không xóa phần đang nhập dở ở biểu mẫu khác.
@@ -285,6 +340,7 @@
     return api('GET', '/v1/tenant').then(function (t) { tenant.origins = t.origins; renderOrigins(t.origins); renderSetup(); });
   }
   function loadKeys() { return api('GET', '/v1/tenant/keys').then(function (d) { renderKeys(d.keys); }); }
+  function loadBilling() { return api('GET', '/v1/tenant/billing').then(renderBilling); }
   function loadUsage() { return api('GET', '/v1/tenant/usage?days=' + encodeURIComponent($('days').value)).then(renderUsage); }
 
   /* ---------- sự kiện ---------- */

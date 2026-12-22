@@ -115,6 +115,8 @@ Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại 
 | `GET /v1/tenant/keys` | Danh sách khóa (tiền tố, loại, nhãn, lần dùng gần nhất; không có khóa đầy đủ) |
 | `POST /v1/tenant/keys` | Tạo khóa `{"kind": "pk"|"sk", "label": "..."}`; khóa đầy đủ chỉ hiện một lần |
 | `DELETE /v1/tenant/keys/{id}` | Thu hồi khóa (không thu hồi được khóa đang dùng để gọi) |
+| `GET /v1/tenant/billing` | Gói đang dùng, danh sách gói, yêu cầu đổi gói đang chờ, hóa đơn, tài khoản nhận tiền |
+| `POST /v1/tenant/billing/plan-request` | Yêu cầu đổi gói `{"plan": "widget"}`; gói chỉ đổi sau khi người vận hành xác nhận |
 | `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình, số đánh giá `helpful` / `unhelpful` |
 
 Bạn chỉ chỉnh được phong thái, câu miễn trừ, kênh chuyển người thật, lĩnh vực và domain. Quy tắc nền tảng (chỉ trả lời dựa trên nguồn, bắt buộc trích dẫn, không bịa) không thay đổi được theo tenant — xem `docs/adr/0004`.

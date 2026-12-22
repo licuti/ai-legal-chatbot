@@ -27,6 +27,7 @@
         <input id="sk" type="password" autocomplete="off" spellcheck="false" required>
         <button type="submit">Đăng nhập</button>
       </form>
+      <p class="hint">Chưa có khóa? <a href="/dang-ky">Đăng ký dùng thử</a></p>
     </section>
   </main>
 
@@ -36,6 +37,7 @@
       <a href="#cau-tra-loi">Câu trả lời</a>
       <a href="#widget">Widget</a>
       <a href="#khoa-api">Khóa API</a>
+      <a href="#thanh-toan">Gói và thanh toán</a>
     </nav>
 
     <main>
@@ -173,6 +175,18 @@
             <input id="key-label" placeholder="Ví dụ: Trang chủ" maxlength="100">
             <button type="submit">Tạo khóa</button>
           </form>
+        </section>
+      </div>
+
+      <div id="thanh-toan" class="view" hidden>
+        <section class="card">
+          <h2>Gói dịch vụ</h2>
+          <p id="plan-note" class="hint" hidden></p>
+          <ul id="plan-list" class="plain plan-list"></ul>
+        </section>
+        <section class="card">
+          <h2>Hóa đơn</h2>
+          <div id="invoices"></div>
         </section>
       </div>
     </main>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng ký dùng thử - AI pháp lý</title>
+  <link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+  <a class="skip" href="#noi-dung">Tới nội dung chính</a>
+  <header class="bar">
+    <a class="brand" href="/">AI pháp lý</a>
+    <nav aria-label="Chính">
+      <a class="wide" href="/#cach-tra-loi">Cách trả lời</a>
+      <a class="wide" href="/#goi">Gói dịch vụ</a>
+      <a href="/dashboard">Đăng nhập</a>
+      <a class="cta" href="/dang-ky">Đăng ký dùng thử</a>
+    </nav>
+  </header>
+
+  <main id="noi-dung" class="narrow">
+    <div id="signup-intro">
+      <h1>Đăng ký dùng thử</h1>
+      <p class="lead">Chúng tôi duyệt từng đăng ký rồi gửi khóa đăng nhập qua email.</p>
+    </div>
+    <form id="signup" class="form" novalidate>
+      <p id="signup-error" class="alert" role="alert" hidden></p>
+      <div class="f"><label for="org_name">Tên công ty hoặc tổ chức</label>
+        <input id="org_name" autocomplete="organization" required minlength="2" maxlength="150"></div>
+      <div class="f"><label for="contact_name">Người liên hệ</label>
+        <input id="contact_name" autocomplete="name" required minlength="2" maxlength="100"></div>
+      <div class="two">
+        <div class="f"><label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required maxlength="200"></div>
+        <div class="f"><label for="phone">Số điện thoại (tùy chọn)</label>
+          <input id="phone" type="tel" autocomplete="tel" maxlength="20"></div>
+      </div>
+      <div class="f"><label for="website">Trang web sẽ gắn chatbot (tùy chọn)</label>
+        <input id="website" type="url" autocomplete="url" maxlength="255" placeholder="https://www.congty.vn">
+        <p class="hint">Có thể thêm hoặc đổi sau trong trang quản trị.</p></div>
+      <fieldset class="f"><legend>Lĩnh vực bạn cần</legend><div id="signup-fields"><p class="hint">Đang tải danh sách…</p></div></fieldset>
+      <div class="f"><label for="note">Bạn định dùng vào việc gì? (tùy chọn)</label>
+        <textarea id="note" rows="3" maxlength="1000"></textarea></div>
+      <div class="f"><div class="check"><input id="accept_terms" type="checkbox" required>
+        <label for="accept_terms">Tôi đồng ý với <a href="/dieu-khoan" target="_blank" rel="noopener">điều khoản và quyền riêng tư</a>, và sẽ hiện câu miễn trừ trách nhiệm cho người hỏi.</label></div></div>
+      <button type="submit">Gửi đăng ký</button>
+    </form>
+    <section id="signup-done" class="done" tabindex="-1" hidden>
+      <h1>Đã nhận đăng ký</h1>
+      <p>Sau khi duyệt, chúng tôi gửi khóa đăng nhập tới <b id="done-email"></b>.</p>
+      <p>Nhận được khóa bí mật <code>sk_…</code>, bạn mở <a href="/dashboard">trang quản trị</a>, dán khóa để đăng nhập rồi lấy mã nhúng ở mục Widget.</p>
+      <p><a href="/">Về trang giới thiệu</a></p>
+    </section>
+  </main>
+  <footer class="foot">
+    <p>Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p>
+    <p><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></p>
+  </footer>
+  <script src="/site/site.js"></script>
+</body>
+</html>

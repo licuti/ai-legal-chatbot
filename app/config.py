@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     max_input_chars: int = 4000
     widget_token_ttl_seconds: int = 1800
 
+    # Trang công khai: khóa pk_ của tenant chạy thử (domain của trang phải được đăng ký cho tenant đó).
+    public_demo_key: str = ""
+    # Tài khoản nhận chuyển khoản, hiện trên hóa đơn; thiếu một trong ba thì không hiện.
+    bank_name: str = ""
+    bank_account_number: str = ""
+    bank_account_name: str = ""
+
     # LLM: "anthropic" | "openai" (tương thích OpenAI, đặt LLM_BASE_URL) | "extractive" (không cần khóa).
     llm_provider: str = "extractive"
     llm_api_key: str = ""
