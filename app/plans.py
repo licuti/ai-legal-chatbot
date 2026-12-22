@@ -1,7 +1,8 @@
 """Gói dịch vụ hiển thị trên trang giới thiệu và trang quản trị. Sửa tên, mô tả, giá tại đây.
 
 Tên và giá hiện là SỐ MẪU, chưa chốt (docs/00, câu hỏi mở). Khi chốt: sửa giá rồi đặt
-PRICES_PROVISIONAL = False để giao diện bỏ dòng "Giá tạm tính". `price_vnd_month` là None thì giao diện ghi "Liên hệ báo giá".
+PRICES_PROVISIONAL = False để giao diện bỏ dòng "Giá tạm tính".
+`price_vnd_month` là None thì giao diện ghi "Liên hệ báo giá".
 Hạn mức theo gói chưa được áp ở máy chủ, nên không ghi con số hạn mức vào mô tả.
 """
 
