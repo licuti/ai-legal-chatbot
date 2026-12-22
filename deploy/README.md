@@ -50,6 +50,21 @@ Lưu ý:
 - Muốn gọi từ bên ngoài phải mở cổng 8000 (tab Ports) và nên đặt sau HTTPS trước khi cho người khác dùng.
 - Dịch vụ chạy bằng vai trò CSDL `legal_app` (không sở hữu bảng) để row-level security có hiệu lực; migration, nạp luật và quản trị dùng `ADMIN_DATABASE_URL`.
 
+## Trang quản trị của chủ hệ thống (/admin)
+
+1. Cần `ADMIN_DATABASE_URL` trong `.env` (script cài đặt đã tạo sẵn); thiếu thì `/admin` bị tắt.
+2. Tạo tài khoản trên máy chủ, lệnh sẽ hỏi mật khẩu (ít nhất 12 ký tự):
+   ```
+   .venv/bin/python -m app.admin create-admin --username <tên>              # toàn quyền
+   .venv/bin/python -m app.admin create-admin --username <tên> --role viewer # chỉ xem
+   ```
+   Quên mật khẩu: `reset-admin-password --username <tên>`. Bỏ tài khoản: `remove-admin --username <tên>`.
+3. Trang chỉ cho đăng nhập qua HTTPS. Khi chưa có HTTPS, mở đường hầm SSH từ máy của bạn rồi vào `http://localhost:8010/admin`:
+   ```
+   ssh -L 8010:127.0.0.1:8000 <máy chủ>
+   ```
+4. Khi đặt sau reverse proxy cùng máy, proxy phải gửi `X-Forwarded-Proto` và `X-Forwarded-For` (uvicorn chỉ tin proxy ở 127.0.0.1; ở nơi khác thì đặt `FORWARDED_ALLOW_IPS`).
+
 ## Nhúng thử widget
 
 1. Đăng ký domain trang thử: `curl -X POST localhost:8000/v1/tenant/origins -H "Authorization: Bearer <sk_...>" -H "Content-Type: application/json" -d '{"origin":"http://localhost:8080"}'`

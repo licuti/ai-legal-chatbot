@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/legal_chatbot"
+    # Vai trò sở hữu bảng: cho migration và trang /admin. Trống thì /admin bị tắt.
+    admin_database_url: str = ""
     redis_url: str = "redis://localhost:6379/0"
 
     rate_limit_per_minute: int = 60  # mỗi khóa API (sk) hoặc mỗi phiên widget

@@ -83,6 +83,7 @@ services:
     environment:
       <<: *app-env
       DATABASE_URL: postgresql://legal_app:${LEGAL_APP_PASSWORD}@db:5432/legal_chatbot
+      ADMIN_DATABASE_URL: postgresql://legal_owner:${LEGAL_OWNER_PASSWORD}@db:5432/legal_chatbot
     ports:
       # Đặt API_BIND=127.0.0.1 khi đã có reverse proxy (Nginx/Caddy) đứng trước.
       - "${API_BIND:-0.0.0.0}:8000:8000"

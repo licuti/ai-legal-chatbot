@@ -40,6 +40,11 @@ def script() -> FileResponse:
     return _file("app.js", "application/javascript; charset=utf-8")
 
 
+@router.get("/dashboard/common.js")
+def common() -> FileResponse:
+    return _file("common.js", "application/javascript; charset=utf-8")
+
+
 @router.get("/dashboard/app.css")
 def styles() -> FileResponse:
     return _file("app.css", "text/css; charset=utf-8")

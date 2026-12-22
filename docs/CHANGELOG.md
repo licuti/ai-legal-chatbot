@@ -10,6 +10,11 @@
 - Hỏi lại khi thiếu dữ kiện: `clarifying_questions` và trạng thái mới `needs_clarification`.
 - `python -m eval.conversation` và bộ `eval/golden/conversation.jsonl` để đo hai việc trên.
 
+### Trang của chủ hệ thống
+- `/admin`: duyệt đăng ký, xác nhận tiền chuyển khoản, lập và hủy hóa đơn, đổi gói, tạm ngừng khách, cấp lại khóa đăng nhập, thống kê mọi khách, nhật ký thao tác.
+- Tài khoản tạo bằng `python -m app.admin create-admin`, có hai quyền `owner` và `viewer`. Chỉ đăng nhập được qua HTTPS hoặc đường hầm SSH (xem `deploy/README.md`).
+- Migration `0005_owner_admin.sql`; dịch vụ cần `ADMIN_DATABASE_URL`, thiếu thì `/admin` tắt. Lệnh `app.admin` tự dùng biến này.
+
 ### Giao diện
 - Trang công khai: giới thiệu (`/`), đăng ký dùng thử (`/dang-ky`), điều khoản (`/dieu-khoan`, **bản nháp chờ luật sư**). Đặt `PUBLIC_DEMO_KEY` để bật ô hỏi thử bằng widget thật.
 - Đăng ký ghi vào `signup_requests`; người vận hành duyệt bằng `python -m app.admin list-signups` và `approve-signup` rồi gửi khóa qua email. Chưa gửi email tự động.

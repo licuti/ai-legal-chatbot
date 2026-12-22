@@ -9,6 +9,8 @@ GRANT UPDATE ON tenant_configs TO legal_app;
 -- Thông tin liên hệ người đăng ký: dịch vụ chỉ ghi, không đọc lại được.
 REVOKE SELECT ON signup_requests FROM legal_app;
 GRANT INSERT ON signup_requests TO legal_app;
+-- Tài khoản, phiên và nhật ký của chủ hệ thống: dịch vụ công khai không được đụng tới.
+REVOKE ALL ON admin_users, admin_sessions, admin_log FROM legal_app;
 GRANT INSERT, UPDATE ON plan_requests TO legal_app;
 GRANT INSERT, DELETE ON tenant_fields, tenant_origins TO legal_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO legal_app;

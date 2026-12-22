@@ -51,6 +51,7 @@ def db_url():
 @pytest.fixture
 def settings_env(db_url, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("ADMIN_DATABASE_URL", "")
     monkeypatch.setenv("APP_SECRET_KEY", "test-secret")
     monkeypatch.setenv("LLM_PROVIDER", "extractive")
     get_settings.cache_clear()

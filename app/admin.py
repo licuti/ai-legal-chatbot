@@ -1,4 +1,8 @@
-"""Quản trị tối thiểu (trước khi có dashboard):
+"""Quản trị bằng dòng lệnh. Việc hằng ngày làm được ở trang /admin; tài khoản /admin chỉ tạo ở đây:
+
+    python -m app.admin create-admin --username ten --role owner     # hỏi mật khẩu; role: owner | viewer
+    python -m app.admin reset-admin-password --username ten
+    python -m app.admin remove-admin --username ten
 
     python -m app.admin create-tenant --name "Công ty A" --fields lao_dong,bao_hiem_xa_hoi
     python -m app.admin create-key --tenant <uuid> --kind sk --label "máy chủ chính"
@@ -8,18 +12,21 @@
     python -m app.admin reject-signup --id <uuid>
     python -m app.admin set-plan --tenant <uuid> --plan widget
     python -m app.admin create-invoice --tenant <uuid> --plan widget --amount 1000000 --due 2027-01-15
+    python -m app.admin void-invoice --code HD-XXXXXXXX     # hủy hóa đơn chưa thanh toán
     python -m app.admin mark-paid --code HD-XXXXXXXX        # xác nhận đã nhận tiền, chuyển tenant sang gói đó
 """
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import secrets
 import sys
 from datetime import date
 
 from app.auth import generate_key, hash_key
-from app.db import connect
+from app.db import connect_admin
+from app.owner_auth import ROLES, create_admin, remove_admin, reset_password
 from app.plans import PAID_CODES, PLAN_CODES
 
 
@@ -73,7 +80,7 @@ def set_plan(conn, tenant_id: str, plan: str) -> None:
     if plan not in PLAN_CODES:
         raise ValueError(f"Gói không tồn tại: {plan}")
     if not conn.execute("UPDATE tenants SET plan = %s WHERE id = %s", (plan, tenant_id)).rowcount:
-        raise ValueError("Không tìm thấy tenant.")
+        raise ValueError("Không tìm thấy khách hàng.")
     conn.execute("UPDATE plan_requests SET status = 'done' WHERE tenant_id = %s AND status = 'pending'",
                  (tenant_id,))
 
@@ -95,6 +102,21 @@ def mark_paid(conn, code: str) -> None:
     if row is None:
         raise ValueError("Không có hóa đơn chưa thanh toán với mã này.")
     set_plan(conn, row["tenant_id"], row["plan"])
+
+
+def void_invoice(conn, code: str) -> None:
+    if not conn.execute("UPDATE invoices SET status = 'void' WHERE code = %s AND status = 'unpaid'",
+                        (code,)).rowcount:
+        raise ValueError("Không có hóa đơn chưa thanh toán với mã này.")
+
+
+def _ask_password() -> str:
+    if not sys.stdin.isatty():  # python -m app.admin ... < tệp mật khẩu
+        return sys.stdin.readline().rstrip("\r\n")
+    password = getpass.getpass("Mật khẩu (ít nhất 12 ký tự): ")
+    if getpass.getpass("Nhập lại: ") != password:
+        raise ValueError("Hai lần nhập không khớp.")
+    return password
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -119,11 +141,29 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--plan", required=True)
     iv.add_argument("--amount", type=int, required=True, help="số tiền, đồng")
     iv.add_argument("--due", type=date.fromisoformat, required=True, help="hạn thanh toán, YYYY-MM-DD")
-    sub.add_parser("mark-paid").add_argument("--code", required=True)
+    for name in ("mark-paid", "void-invoice"):
+        sub.add_parser(name).add_argument("--code", required=True)
+    for name in ("create-admin", "reset-admin-password", "remove-admin"):
+        ad = sub.add_parser(name)
+        ad.add_argument("--username", required=True)
+        if name == "create-admin":
+            ad.add_argument("--role", choices=ROLES, default="owner")
     a = p.parse_args(argv)
 
-    with connect() as conn:
-        if a.cmd == "create-tenant":
+    with connect_admin() as conn:
+        if a.cmd == "create-admin":
+            create_admin(conn, a.username, _ask_password(), a.role)
+            print("Đã tạo tài khoản. Đăng nhập ở /admin.")
+        elif a.cmd == "reset-admin-password":
+            reset_password(conn, a.username, _ask_password())
+            print("Đã đổi mật khẩu và đăng xuất mọi phiên.")
+        elif a.cmd == "remove-admin":
+            remove_admin(conn, a.username)
+            print("Đã xóa tài khoản.")
+        elif a.cmd == "void-invoice":
+            void_invoice(conn, a.code)
+            print("Đã hủy hóa đơn.")
+        elif a.cmd == "create-tenant":
             tid = create_tenant(conn, a.name, [f for f in a.fields.split(",") if f],
                                 [o for o in a.origins.split(",") if o])
             print(f"Đã tạo tenant: {tid}")

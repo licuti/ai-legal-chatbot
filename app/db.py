@@ -16,6 +16,14 @@ def connect(tenant_id: str | None = None) -> Iterator[psycopg.Connection]:
         yield conn
 
 
+@contextmanager
+def connect_admin() -> Iterator[psycopg.Connection]:
+    """Kết nối quyền chủ sở hữu, thấy dữ liệu mọi tenant. Chỉ dùng cho trang /admin và lệnh app.admin."""
+    settings = get_settings()
+    with psycopg.connect(settings.admin_database_url or settings.database_url, row_factory=dict_row) as conn:
+        yield conn
+
+
 def check_database() -> bool:
     """True nếu kết nối được DB và đã chạy migration (có bảng chunks).
 
