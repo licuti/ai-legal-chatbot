@@ -189,6 +189,24 @@ def test_suspend_stops_customer_and_new_key_works(conn, owner):
     assert owner.put(f"{API}/customers/{tid}/plan", json={"plan": "api"}).json() == {"plan": "api"}
 
 
+def test_keys_are_listed_without_secrets_and_can_be_revoked(conn, owner):
+    a, b = (admin.create_tenant(conn, n, ["lao_dong"], []) for n in ("A", "B"))
+    sk, _pk = admin.create_key(conn, a, "sk", "máy chủ"), admin.create_key(conn, a, "pk")
+    r = owner.get(f"{API}/customers")
+    rows = {c["id"]: c["keys"] for c in r.json()["customers"]}
+    assert [(k["kind"], k["label"]) for k in rows[a]] == [("sk", "máy chủ"), ("pk", "")] and rows[b] == []
+    assert sk not in r.text and "hash" not in r.text and rows[a][0]["prefix"] == sk[:12]
+    h, kid = {"Authorization": f"Bearer {sk}"}, rows[a][0]["id"]
+    assert owner.get("/v1/tenant", headers=h).status_code == 200
+    assert owner.post(f"{API}/customers/{b}/keys/{kid}/revoke").status_code == 409  # khóa của khách khác
+    assert owner.post(f"{API}/customers/{a}/keys/{kid}/revoke").status_code == 200
+    assert owner.get("/v1/tenant", headers=h).status_code == 401
+    assert owner.post(f"{API}/customers/{a}/keys/{kid}/revoke").status_code == 409
+    keys = {c["id"]: c["keys"] for c in owner.get(f"{API}/customers").json()["customers"]}[a]
+    assert [bool(k["revoked_at"]) for k in keys] == [False, True]
+    assert owner.get(f"{API}/log").json()["log"][0]["target"] == f"{sk[:12]}…, A"
+
+
 def test_usage_totals_cover_all_customers(conn, owner):
     for name, n in (("A", 1), ("B", 2)):
         tid = admin.create_tenant(conn, name, ["lao_dong"], [])

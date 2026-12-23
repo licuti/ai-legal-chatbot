@@ -258,13 +258,30 @@
     var extra = el('tr', { id: id, class: 'extra' }, [el('td', { colspan: '7' }, [
       facts([['Liên hệ', c.contact_name], ['Email', c.email], ['Điện thoại', c.phone], ['Trang web', c.origins.join(', ') || 'Chưa khai'],
         ['Hỏi gần nhất', c.last_request_at ? UI.fmt(c.last_request_at) : 'Chưa có'], ['Tạo lúc', UI.fmt(c.created_at)]]),
-      canEdit() ? customerActions(c, off) : null])]);
+      keyList(c), canEdit() ? customerActions(c, off) : null])]);
     extra.hidden = !opened[c.id];
     more.addEventListener('click', function () { opened[c.id] = !opened[c.id]; extra.hidden = !opened[c.id]; more.setAttribute('aria-expanded', String(!!opened[c.id])); });
     body.appendChild(el('tr', {}, [cell('', 'name', el('b', { text: c.name })), cell('Gói', '', planName(c.plan)), cell('Lượt hỏi 30 ngày', 'num', c.requests_30d.toLocaleString('vi-VN')),
       cell('', 'trend', UI.spark(c.daily)), cell('Có căn cứ', 'num', c.requests_30d ? UI.percent(c.answered_30d, c.requests_30d) : 'Chưa có'), cell('', 'state', customerState(c)), cell('', 'open', more)]));
     body.appendChild(extra);
     return body;
+  }
+  function keyList(c) {  // máy chủ chỉ lưu bản băm nên chỉ hiện được phần đầu của khóa
+    var live = c.keys.filter(function (k) { return !k.revoked_at; }).length;
+    return el('div', { class: 'custkeys' }, [el('h3', { text: 'Khóa (' + live + ' đang dùng được)' }),
+      el('p', { class: 'hint', text: 'Chỉ hiện phần đầu để nhận ra khóa. Khóa đầy đủ chỉ hiện một lần lúc tạo; khách làm mất thì cấp khóa mới.' }),
+      el('ul', { class: 'plain' }, c.keys.map(function (k) {
+        var secret = k.kind === 'sk', what = secret ? 'Khóa bí mật, để đăng nhập và gọi API' : 'Khóa công khai, để gắn khung chat';
+        return el('li', {}, [el('div', {}, [el('code', { text: k.prefix + '…' }), badge(k.revoked_at ? '' : 'verified', k.revoked_at ? 'Đã thu hồi' : 'Đang dùng được'),
+          el('div', { class: 'hint', text: what + (k.label ? ' (' + k.label + ')' : '') + '. Tạo ' + UI.fmt(k.created_at) + (k.revoked_at ? ', thu hồi ' + UI.fmt(k.revoked_at) : k.last_used_at ? ', dùng gần nhất ' + UI.fmt(k.last_used_at) : ', chưa dùng') + '.' })]),
+          canEdit() && !k.revoked_at ? button('Thu hồi', 'danger', function () { return revokeKey(c, k, secret); }, 'Thu hồi khóa ' + k.prefix + ' của ' + c.name) : null]);
+      }))]);
+  }
+  function revokeKey(c, k, secret) {
+    var last = c.keys.filter(function (x) { return x.kind === k.kind && !x.revoked_at; }).length === 1;
+    if (!confirm('Thu hồi khóa ' + k.prefix + '… của ' + c.name + '?\n\n' + (secret ? 'Phần mềm đang dùng khóa này sẽ ngừng gọi được API ngay.' : 'Khung chat đang dùng khóa này sẽ ngừng chạy ngay.') +
+      (last ? (secret ? ' Đây là khóa bí mật cuối cùng, khách sẽ không đăng nhập được cho tới khi bạn cấp khóa mới.' : ' Đây là khóa công khai cuối cùng, khách phải tạo khóa mới rồi thay mã nhúng.') : '') + ' Không hoàn tác được.')) return null;
+    return api('POST', '/customers/' + c.id + '/keys/' + k.id + '/revoke').then(function () { banner('Đã thu hồi khóa ' + k.prefix + '….'); return reload(); });
   }
   function customerActions(c, off) {
     var url = '/customers/' + c.id;
@@ -277,7 +294,7 @@
         return api('PUT', url + '/plan', { plan: pick.value }).then(function () { banner('Đã đổi gói của ' + c.name + '.'); return reload(); });
       }),
       button('Cấp khóa đăng nhập mới', 'secondary', function () {
-        if (!confirm('Tạo thêm một khóa bí mật cho ' + c.name + '? Khóa cũ vẫn dùng được tới khi khách thu hồi.')) return null;
+        if (!confirm('Tạo thêm một khóa bí mật cho ' + c.name + '? Khóa cũ vẫn dùng được tới khi bị thu hồi.')) return null;
         return api('POST', url + '/login-key').then(function (k) {
           issue('Khóa mới cho ' + c.name, c.email, 'Khóa đăng nhập mới của bạn:\n' + k.sk + '\n\nĐăng nhập ở ' + siteUrl() +
             '/dashboard. Nếu khóa cũ bị lộ, hãy thu hồi khóa đó ở mục Khóa và API.');
@@ -350,7 +367,7 @@
 
   /* ---------- nhật ký ---------- */
   var ACTIONS = { login: 'đăng nhập', approve_signup: 'duyệt đăng ký', reject_signup: 'từ chối đăng ký', set_plan: 'đổi gói', suspend: 'tạm ngừng',
-    activate: 'mở lại', new_login_key: 'cấp khóa đăng nhập mới cho', create_invoice: 'lập hóa đơn', mark_paid: 'xác nhận đã nhận tiền', void_invoice: 'hủy hóa đơn',
+    activate: 'mở lại', new_login_key: 'cấp khóa đăng nhập mới cho', revoke_key: 'thu hồi khóa', create_invoice: 'lập hóa đơn', mark_paid: 'xác nhận đã nhận tiền', void_invoice: 'hủy hóa đơn',
     upload_law: 'tải lên văn bản', edit_law: 'sửa thông tin văn bản', edit_law_article: 'sửa nội dung', review_law: 'nhờ AI rà soát', fix_law_marks: 'nhận sửa dấu',
     accept_law_fix: 'nhận đề xuất sửa trong', dismiss_law_finding: 'bỏ qua mục rà soát ở', publish_law: 'đưa vào sử dụng', unpublish_law: 'gỡ xuống', delete_law_draft: 'xóa bản nháp',
     end_law: 'đổi ngày hết hiệu lực của' };

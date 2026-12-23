@@ -178,6 +178,10 @@ def customers(_: Admin = Depends(current_admin)) -> dict:
             "EXISTS (SELECT 1 FROM invoices i JOIN plan_requests p ON p.tenant_id = i.tenant_id "
             "  AND p.plan = i.plan AND p.status = 'pending' "
             "  WHERE i.tenant_id = t.id AND i.status = 'unpaid') AS request_billed, "
+            "COALESCE((SELECT json_agg(json_build_object('id', k.id, 'kind', k.kind, 'prefix', k.prefix, "
+            "  'label', k.label, 'created_at', k.created_at, 'last_used_at', k.last_used_at, "
+            "  'revoked_at', k.revoked_at) ORDER BY k.revoked_at IS NOT NULL, k.created_at) "
+            "  FROM api_keys k WHERE k.tenant_id = t.id), '[]') AS keys, "
             "ARRAY(SELECT origin FROM tenant_origins o WHERE o.tenant_id = t.id ORDER BY origin) AS origins, "
             "u.n AS requests_30d, u.answered AS answered_30d, u.last_at AS last_request_at, "
             "ARRAY(SELECT count(r.id)::int FROM generate_series(current_date - 29, current_date, '1 day') d "
@@ -274,6 +278,19 @@ def new_login_key(tenant_id: UUID, who: Admin = Depends(current_owner)) -> dict:
         name = _tenant_name(conn, tenant_id)
         return {"sk": ops.create_key(conn, str(tenant_id), "sk", "cấp lại từ trang quản trị")}, name
     return _run(who, "new_login_key", work)
+
+
+@router.post(f"{API}/customers/{{tenant_id}}/keys/{{key_id}}/revoke")
+def revoke_key(tenant_id: UUID, key_id: UUID, who: Admin = Depends(current_owner)) -> dict:
+    """Thu hồi ngay một khóa của khách, ví dụ khi khóa bị lộ mà khách không tự làm được."""
+    def work(conn):
+        name = _tenant_name(conn, tenant_id)
+        row = conn.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND tenant_id = %s "
+                           "AND revoked_at IS NULL RETURNING prefix", (key_id, tenant_id)).fetchone()
+        if row is None:
+            raise ValueError("Không tìm thấy khóa, hoặc khóa đã bị thu hồi.")
+        return {"ok": True}, f"{row['prefix']}…, {name}"
+    return _run(who, "revoke_key", work)
 
 
 @router.post(f"{API}/invoices", status_code=201)

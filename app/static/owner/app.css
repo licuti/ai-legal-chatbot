@@ -19,6 +19,7 @@
 #customers td { vertical-align:middle; } #customers b { color:var(--ink); } #customers .badge { margin:0; } #customers .name { white-space:normal; overflow-wrap:anywhere; min-width:150px; }
 .more { width:44px; padding:0; background:none; color:var(--muted); } .more:hover { background:var(--bg); } .more .ic { transition:transform .15s; } .more[aria-expanded=true] .ic { transform:rotate(180deg); } #customers .open { text-align:right; }
 .extra > td { border:0; background:var(--bg); padding:4px 20px 20px !important; border-radius:10px; white-space:normal; } .extra .facts { display:grid; grid-template-columns:1fr 1fr; gap:0 32px; }
+.custkeys code { font:600 14px/1.5 ui-monospace,Consolas,monospace; color:var(--ink); } #customers .custkeys .badge { margin-left:8px; } .custkeys .plain { margin:8px 0 0; }
 /* hóa đơn, nhật ký */
 section.item { border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:14px; } section.item .head { align-items:flex-start; margin:0; flex-wrap:nowrap; } section.item .big { font:600 24px/1.35 var(--head); color:var(--ink); } .badges .badge { margin:0; }
 .newkey label { margin-top:14px; } #issued-text { font:13.5px/1.6 ui-monospace,Consolas,monospace; }

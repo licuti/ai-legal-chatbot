@@ -4,6 +4,9 @@
 
 ## [Chưa phát hành]
 
+### Quản trị khách hàng
+- Chi tiết khách trong `/admin` hiện các khóa (phần đầu, loại, lần dùng gần nhất) và cho thu hồi.
+
 ### Văn bản luật
 - Trang `/admin` có mục Văn bản luật: tải file lên, máy và AI rà soát, sửa từng Điều, duyệt rồi bot mới dùng; gỡ xuống được, tự nối phiên bản theo ngày hiệu lực (ADR 0012, migration 0006).
 - `python -m eval.law_review` để đo AI rà soát bằng lỗi cài sẵn.
