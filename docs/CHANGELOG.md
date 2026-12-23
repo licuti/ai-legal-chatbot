@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### Văn bản luật
+- Trang `/admin` có mục Văn bản luật: tải file lên, máy và AI rà soát, sửa từng Điều, duyệt rồi bot mới dùng; gỡ xuống được, tự nối phiên bản theo ngày hiệu lực (ADR 0012, migration 0006).
+- `python -m eval.law_review` để đo AI rà soát bằng lỗi cài sẵn.
+
 ### Hội thoại
 - Câu xã giao ("xin chào bạn", "cảm ơn", "bạn là ai?") được đáp ngay, trạng thái mới `small_talk`; trước đây "chào" khớp nhầm Điều 154. Lời chào đứng trước câu hỏi không còn làm giảm độ khớp.
 - Chatbot hiểu câu hỏi nối tiếp: client gửi kèm `history`, câu mới được viết lại cho đủ nghĩa trước khi tra cứu. Máy chủ không lưu hội thoại (ADR 0011).

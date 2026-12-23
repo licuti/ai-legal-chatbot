@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/brand/brand.css">
   <link rel="stylesheet" href="/dashboard/app.css">
   <link rel="stylesheet" href="/admin/app.css">
+  <link rel="stylesheet" href="/admin/laws.css">
 </head>
 <body>
   <p id="banner" class="banner" role="status" hidden></p>
@@ -52,6 +53,7 @@
         <a href="#dang-ky"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#file"/></svg>Đăng ký</a>
         <a href="#khach-hang"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#users"/></svg>Khách hàng</a>
         <a href="#hoa-don"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#card"/></svg>Hóa đơn</a>
+        <a href="#van-ban"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#list"/></svg>Văn bản luật</a>
         <a href="#thong-ke"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#chart"/></svg>Thống kê</a>
         <a href="#nhat-ky"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#clock"/></svg>Nhật ký</a>
       </nav>
@@ -160,6 +162,80 @@
         </section>
       </div>
 
+      <div id="van-ban" class="view" hidden>
+        <div id="law-list">
+          <div class="ph">
+            <div><h1>Văn bản luật</h1><p>Bot chỉ trả lời theo các văn bản đang dùng ở đây.</p></div>
+            <label class="btn pickfile" data-owner><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#plus"/></svg>Tải văn bản lên<input id="law-pick" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm"></label>
+          </div>
+          <section id="law-drafts-card" class="card" hidden>
+            <h2>Chờ duyệt, bot chưa dùng</h2>
+            <ul id="law-drafts" class="plain"></ul>
+          </section>
+          <section class="card">
+            <h2>Bot đang dùng</h2>
+            <div id="law-empty" class="empty" hidden><p>Kho luật đang trống. Tải lên một văn bản Word hoặc PDF có chữ để bắt đầu.</p></div>
+            <div class="scroll">
+              <table id="law-table"><thead><tr><th>Văn bản</th><th>Lĩnh vực</th><th>Áp dụng</th><th><span class="sr">Thao tác</span></th></tr></thead><tbody id="law-store"></tbody></table>
+            </div>
+            <form id="law-end" hidden>
+              <label for="law-end-date">Ngày hết hiệu lực</label>
+              <p id="law-end-name" class="hint"></p>
+              <div class="acts">
+                <input id="law-end-date" class="find" type="date">
+                <button id="law-end-save" type="submit">Lưu ngày</button>
+                <button id="law-end-cancel" type="button" class="secondary">Đóng</button>
+              </div>
+              <p class="hint">Từ ngày này bot thôi dùng văn bản. Để trống nếu văn bản vẫn còn hiệu lực.</p>
+            </form>
+          </section>
+        </div>
+
+        <div id="law-detail" hidden>
+          <button id="law-back" type="button" class="link">Về danh sách văn bản</button>
+          <div class="ph">
+            <div><h1 id="law-title" tabindex="-1"></h1><p id="law-sub"></p></div>
+            <div class="acts"><span id="law-state"></span><a id="law-file" href="/admin" download>Tải file gốc</a></div>
+          </div>
+          <section class="card">
+            <h2>1. Thông tin văn bản</h2>
+            <p class="hint">Máy điền sẵn từ file. Hãy kiểm tra lại, nhất là ngày hiệu lực.</p>
+            <form id="law-form">
+              <div class="grid2">
+                <div><label for="law-name">Tên văn bản</label><input id="law-name" maxlength="300" placeholder="Bộ luật Lao động 2019"></div>
+                <div><label for="law-number">Số hiệu</label><input id="law-number" maxlength="50" placeholder="45/2019/QH14"></div>
+                <div><label for="law-type">Loại</label><select id="law-type"></select></div>
+                <div><label for="law-from">Có hiệu lực từ ngày</label><input id="law-from" type="date"></div>
+                <div><label for="law-quality">Nguồn chữ</label><select id="law-quality"><option value="official_text">Bản Word hoặc PDF có chữ</option><option value="ocr_unverified">Bản quét đã nhận dạng chữ</option></select></div>
+                <div><label for="law-url">Địa chỉ nguồn (không bắt buộc)</label><input id="law-url" type="url" maxlength="500" placeholder="https://"></div>
+              </div>
+              <fieldset><legend>Lĩnh vực</legend><div id="law-fields"></div></fieldset>
+              <button id="law-save" type="submit" class="secondary">Lưu thông tin</button>
+            </form>
+          </section>
+          <section class="card lawai">
+            <div><h2>2. AI rà soát</h2><p id="law-ai-text" role="status"></p><progress id="law-progress" aria-label="Tiến độ AI rà soát" hidden></progress></div>
+            <button id="law-ai" type="button">Nhờ AI rà soát</button>
+          </section>
+          <section class="card work lawwork" aria-label="3. Duyệt các mục cần xem">
+            <div class="queue">
+              <div class="lawpick"><h2>3. Duyệt các mục cần xem</h2><label for="law-article" class="sr">Xem một Điều</label><select id="law-article"></select></div>
+              <ul id="law-queue"></ul>
+              <div id="law-none" class="empty" hidden><p>Không có mục nào cần xem.</p></div>
+            </div>
+            <div id="law-panel" class="detail" tabindex="-1"></div>
+          </section>
+          <section class="card lawready">
+            <p id="law-ready" role="status"></p>
+            <div class="acts">
+              <button id="law-delete" type="button" class="danger">Xóa bản nháp</button>
+              <button id="law-unpublish" type="button" class="danger">Gỡ xuống</button>
+              <button id="law-publish" type="button">Đưa vào sử dụng</button>
+            </div>
+          </section>
+        </div>
+      </div>
+
       <div id="nhat-ky" class="view" hidden>
         <div class="ph"><div><h1>Nhật ký</h1><p>Mọi thao tác thay đổi trên trang này.</p></div></div>
         <section class="card">
@@ -171,5 +247,6 @@
   </div>
   <script src="/dashboard/common.js"></script>
   <script src="/admin/app.js"></script>
+  <script src="/admin/laws.js"></script>
 </body>
 </html>

@@ -1,0 +1,21 @@
+/* Mục Văn bản luật của /admin, bổ sung cho /admin/app.css. */
+.pickfile { position:relative; margin:0; } .pickfile input { position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; } .pickfile:focus-within { outline:3px solid #6f9bff; outline-offset:2px; }
+#law-drafts small { display:block; } #law-table .name { white-space:normal; min-width:200px; } #law-table td:nth-child(2) { white-space:normal; }
+#law-end { margin-top:18px; padding:16px 18px; border-radius:10px; background:var(--bg); } #law-end label { margin-top:0; }
+#law-title:focus, #law-panel:focus { outline:none; }
+.lawai { display:flex; gap:12px 20px; align-items:center; justify-content:space-between; flex-wrap:wrap; } .lawai > div { flex:1 1 320px; } .lawai p { margin:0; } .lawai button { margin:0; } .lawai progress { width:100%; height:10px; margin-top:10px; accent-color:var(--blue); }
+.lawpick { padding:14px 16px; border-bottom:1px solid var(--line); } .lawwork .queue ul { max-height:620px; overflow-y:auto; } .lawwork .queue li button { grid-template-columns:42px minmax(0,1fr); }
+.lawwork .queue i.must { background:var(--badbg); color:var(--bad); } .lawwork .queue .empty { margin:16px; }
+.lawwork .detail > p { margin:12px 0 0; } .lawwork .detail .badge { margin:0 8px 0 0; } .lawwork .detail .acts { margin-top:0; }
+.lawtext { position:relative; margin-top:16px; padding:16px 18px; max-height:380px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--line); border-radius:10px; font:16px/1.7 var(--head); color:var(--ink); }
+.spot { background:var(--warnbg); box-shadow:0 2px 0 var(--warn); padding:1px 2px; }
+.lawmarks { margin-top:16px; max-height:440px; overflow:auto; } .lawmarks td { white-space:normal; overflow-wrap:anywhere; padding-top:6px; padding-bottom:6px; }
+#law-edit { min-height:360px; font:16px/1.7 var(--head); }
+.lawready { display:flex; gap:14px 20px; align-items:center; justify-content:space-between; flex-wrap:wrap; } .lawready p { margin:0; flex:1 1 320px; color:var(--ink); font-weight:500; } .lawready .acts { margin:0; }
+#law-fields { display:flex; flex-wrap:wrap; gap:0 26px; }
+@media (max-width:1000px) { .lawwork .queue ul { max-height:340px; } }
+@media (max-width:760px) {
+  #law-table thead { display:none; } #law-table, #law-table tbody { display:block; } #law-table tr { display:block; padding:14px 0; border-top:1px solid var(--line); } #law-table tr:first-child { border:0; } #law-table td { display:block; border:0; padding:2px 0; text-align:left; white-space:normal; }
+  #law-table td[data-label]::before { content:attr(data-label) ": "; color:var(--muted); }
+  #law-table td button { padding:0 16px 0 0; }
+}

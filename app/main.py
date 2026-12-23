@@ -3,7 +3,7 @@ import logging
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import billing, brand, chat, dashboard, health, owner, site, tenant, widget
+from app.api import billing, brand, chat, dashboard, health, laws, owner, site, tenant, widget
 from app.config import get_settings
 from app.cors import install_widget_cors
 from app.errors import install_error_handlers
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
     application.include_router(dashboard.router)
     application.include_router(owner.router)
     application.include_router(brand.router)
+    application.include_router(laws.router)
     application.include_router(site.router)
     return application
 

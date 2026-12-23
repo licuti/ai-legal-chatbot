@@ -103,7 +103,8 @@ def _admin_routes(app):
     fake = "00000000-0000-0000-0000-000000000000"
     for r in _walk(app.routes):
         if r.path.startswith(API):
-            yield re.sub(r"\{[^}]+\}", fake, r.path), (r.methods - {"HEAD"}).pop()
+            path = re.sub(r"\{(position|finding_id|document_id)\}", "0", r.path)
+            yield re.sub(r"\{[^}]+\}", fake, path), (r.methods - {"HEAD"}).pop()
 
 
 def _walk(routes):
@@ -122,7 +123,7 @@ def test_every_route_needs_login_and_viewer_cannot_change(app_env):
     for path, method in routes:
         assert anon.request(method, path, json={}).status_code == 401, (method, path)
         got = viewer.request(method, path, json={}).status_code
-        assert got == (200 if method == "GET" else 403), (method, path, got)
+        assert got in ((200, 404) if method == "GET" else (403,)), (method, path, got)
 
 
 def test_changes_need_the_csrf_header(app_env, conn, owner):
@@ -220,13 +221,13 @@ def test_account_rules(app_env, conn):
 
 def test_static_page_is_strict(app_env):
     c = _client(app_env)
-    for path in ("/admin", "/admin/app.js", "/admin/app.css", "/dashboard/common.js"):
+    for path in ("/admin", "/admin/app.js", "/admin/app.css", "/admin/laws.js", "/admin/laws.css", "/dashboard/common.js"):
         r = c.get(path)
         assert r.status_code == 200 and "'unsafe-inline'" not in r.headers["content-security-policy"]
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert all("src=" in m for m in re.findall(r"<script\b([^>]*)>", html))
     assert "<style" not in html and " style=" not in html and not re.search(r"\son\w+=", html)
-    for js in (STATIC / "app.js", STATIC.parent / "dashboard" / "common.js"):
+    for js in (STATIC / "app.js", STATIC / "laws.js", STATIC.parent / "dashboard" / "common.js"):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(",
                              js.read_text(encoding="utf-8"))
     assert not any("admin" in p for p in c.get("/openapi.json").json()["paths"])

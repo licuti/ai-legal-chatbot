@@ -16,7 +16,8 @@
 
   function api(method, path, body) {
     var opts = { method: method, headers: { 'X-Admin': '1' }, cache: 'no-store', credentials: 'same-origin' };
-    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    if (body instanceof Blob) opts.body = body;
+    else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     return fetch('/v1/admin' + path, opts).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (r.ok) return data;
@@ -67,7 +68,7 @@
   $('logout').addEventListener('click', function () { guard(api('POST', '/logout').then(showLogin)); });
 
   /* ---------- điều hướng ---------- */
-  var VIEWS = ['viec', 'dang-ky', 'khach-hang', 'hoa-don', 'thong-ke', 'nhat-ky'];
+  var VIEWS = ['viec', 'dang-ky', 'khach-hang', 'hoa-don', 'van-ban', 'thong-ke', 'nhat-ky'];
   function route() {
     var id = location.hash.slice(1);
     if (VIEWS.indexOf(id) < 0) id = VIEWS[0];
@@ -349,7 +350,10 @@
 
   /* ---------- nhật ký ---------- */
   var ACTIONS = { login: 'đăng nhập', approve_signup: 'duyệt đăng ký', reject_signup: 'từ chối đăng ký', set_plan: 'đổi gói', suspend: 'tạm ngừng',
-    activate: 'mở lại', new_login_key: 'cấp khóa đăng nhập mới cho', create_invoice: 'lập hóa đơn', mark_paid: 'xác nhận đã nhận tiền', void_invoice: 'hủy hóa đơn' };
+    activate: 'mở lại', new_login_key: 'cấp khóa đăng nhập mới cho', create_invoice: 'lập hóa đơn', mark_paid: 'xác nhận đã nhận tiền', void_invoice: 'hủy hóa đơn',
+    upload_law: 'tải lên văn bản', edit_law: 'sửa thông tin văn bản', edit_law_article: 'sửa nội dung', review_law: 'nhờ AI rà soát', fix_law_marks: 'nhận sửa dấu',
+    accept_law_fix: 'nhận đề xuất sửa trong', dismiss_law_finding: 'bỏ qua mục rà soát ở', publish_law: 'đưa vào sử dụng', unpublish_law: 'gỡ xuống', delete_law_draft: 'xóa bản nháp',
+    end_law: 'đổi ngày hết hiệu lực của' };
   function renderLog(list) {
     var ul = $('log'); clear(ul);
     list.forEach(function (r) {
@@ -365,7 +369,7 @@
     return Promise.all([api('GET', '/overview?days=' + days), api('GET', '/overview?days=' + days * 2)]).then(function (d) { renderStats(d[0], d[1].rows); });
   }
   function reload() {
-    return Promise.all([loadStats(),
+    return Promise.all([loadStats(), AdminLaws.load(),
       api('GET', '/log').then(function (d) { renderLog(d.log); }),
       Promise.all([api('GET', '/signups'), api('GET', '/customers'), api('GET', '/invoices')]).then(function (d) {
         signups = d[0].signups; customers = d[1].customers; invoices = d[2].invoices;
@@ -374,6 +378,9 @@
       })]);
   }
   $('days').addEventListener('change', function () { guard(loadStats()); });
+
+  // Mục Văn bản luật nằm ở laws.js, nạp ngay sau file này.
+  window.AdminUI = { api: api, guard: guard, busy: busy, button: button, banner: banner, badge: badge, empty: empty, canEdit: canEdit, navCount: navCount };
 
   api('GET', '/me').then(start, function (e) {
     if (e.code === 'login_required') { show('login'); return; }

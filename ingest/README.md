@@ -38,6 +38,8 @@ Xem thiết kế ở `docs/02-du-lieu-phap-luat.md`.
 
 ## Nạp vào kho luật
 
+Cách thường dùng: trang `/admin`, mục Văn bản luật (tải lên, rà soát, duyệt; xem `docs/adr/0012-tai-len-va-ra-soat-van-ban.md`). Các lệnh dưới đây dùng khi cần nạp nhiều phiên bản hoặc làm trên máy chủ.
+
 Sau khi tách (`python -m ingest FILE --out X.jsonl`), nạp vào PostgreSQL:
 
 ```
