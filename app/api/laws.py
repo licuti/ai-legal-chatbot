@@ -10,31 +10,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app import law_review, laws
 from app.api.dashboard import SECURITY_HEADERS
 from app.api.owner import API as ADMIN_API
-from app.api.owner import STATIC, _log
+from app.api.owner import _log
 from app.db import connect_admin
 from app.errors import ApiError
 from app.owner_auth import Admin, current_admin, current_owner
 
 router = APIRouter(tags=["owner"], include_in_schema=False)
 API = f"{ADMIN_API}/laws"
-
-
-@router.get("/admin/laws.js")
-def script() -> FileResponse:
-    return FileResponse(
-        STATIC / "laws.js", media_type="application/javascript; charset=utf-8", headers=SECURITY_HEADERS
-    )
-
-
-@router.get("/admin/laws.css")
-def styles() -> FileResponse:
-    return FileResponse(STATIC / "laws.css", media_type="text/css; charset=utf-8", headers=SECURITY_HEADERS)
 
 
 def _run(who: Admin, action: str, work):

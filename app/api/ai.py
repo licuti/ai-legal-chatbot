@@ -8,12 +8,10 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, SecretStr
 
 from app import ai, ai_check
-from app.api.dashboard import SECURITY_HEADERS
-from app.api.owner import STATIC, _run
+from app.api.owner import _run
 from app.config import get_settings
 from app.db import connect_admin
 from app.errors import ApiError
@@ -22,18 +20,6 @@ from app.owner_auth import Admin, current_admin, current_owner
 
 router = APIRouter(tags=["owner"], include_in_schema=False)
 API = "/v1/admin/ai"
-
-
-@router.get("/admin/ai.js")
-def script() -> FileResponse:
-    return FileResponse(
-        STATIC / "ai.js", media_type="application/javascript; charset=utf-8", headers=SECURITY_HEADERS
-    )
-
-
-@router.get("/admin/ai.css")
-def styles() -> FileResponse:
-    return FileResponse(STATIC / "ai.css", media_type="text/css; charset=utf-8", headers=SECURITY_HEADERS)
 
 
 # ---------------------------------------------------------------- Dữ liệu vào

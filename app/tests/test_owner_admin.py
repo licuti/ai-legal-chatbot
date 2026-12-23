@@ -1,5 +1,6 @@
 """Trang /admin của chủ hệ thống: đăng nhập, phân quyền, thao tác và nhật ký."""
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from app.config import get_settings
 from app.main import create_app
 
 STATIC = Path(__file__).resolve().parents[1] / "static" / "owner"
+WEB = Path(__file__).resolve().parents[2] / "web" / "admin"
 PASSWORD = "mat-khau-thu-123"  # noqa: S105 - chỉ dùng trong test
 API = "/v1/admin"
 
@@ -239,13 +241,33 @@ def test_account_rules(app_env, conn):
 
 def test_static_page_is_strict(app_env):
     c = _client(app_env)
-    for path in ("/admin", "/admin/app.js", "/admin/app.css", "/admin/laws.js", "/admin/laws.css", "/admin/ai.js", "/admin/ai.css", "/dashboard/common.js"):
-        r = c.get(path)
-        assert r.status_code == 200 and "'unsafe-inline'" not in r.headers["content-security-policy"]
     html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assets = re.findall(r'"(/admin/assets/[^"]+)"', html)
+    assert {a.rsplit(".", 1)[1] for a in assets} == {"js", "css"}
+    for path in ("/admin", *assets):
+        r = c.get(path)
+        assert r.status_code == 200 and "'unsafe-" not in r.headers["content-security-policy"]
+        assert ("immutable" in r.headers["cache-control"]) is (path != "/admin")
+    for path in ("/admin/assets/khong-co.js", "/admin/assets/..%2Findex.html", "/admin/source.sha256"):
+        assert c.get(path).status_code == 404
     assert all("src=" in m for m in re.findall(r"<script\b([^>]*)>", html))
     assert "<style" not in html and " style=" not in html and not re.search(r"\son\w+=", html)
-    for js in (STATIC / "app.js", STATIC / "laws.js", STATIC / "ai.js", STATIC.parent / "dashboard" / "common.js"):
-        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(",
-                             js.read_text(encoding="utf-8"))
     assert not any("admin" in p for p in c.get("/openapi.json").json()["paths"])
+
+
+def test_admin_source_never_injects_html():
+    for f in (WEB / "src").rglob("*.ts*"):
+        if ".test." in f.name:
+            continue
+        assert not re.search(r"dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(",
+                             f.read_text(encoding="utf-8")), f.name
+
+
+def test_build_matches_the_source():
+    """Sửa web/admin mà quên `npm run build` thì trang đang phục vụ vẫn là bản cũ. Cách tính: web/admin/vite.config.ts."""
+    files = [f.relative_to(WEB).as_posix() for f in (WEB / "src").rglob("*") if f.is_file()]
+    files += ["index.html", "package-lock.json", "vite.config.ts", "../../app/static/brand/brand.css"]
+    h = hashlib.sha256()
+    for f in sorted(files):
+        h.update(f"{f}\n".encode() + (WEB / f).read_bytes().replace(b"\r\n", b"\n"))
+    assert h.hexdigest() == (STATIC / "source.sha256").read_text().strip(), "Chạy `npm run build` trong web/admin."

@@ -51,7 +51,7 @@ ai-legal-chatbot/
 ├── app/               # API + lõi RAG (backend)
 ├── ingest/            # Pipeline thu thập, làm sạch, tách, nạp dữ liệu luật
 ├── eval/              # Bộ câu hỏi chuẩn và script đánh giá
-├── web/               # Dashboard và widget nhúng (frontend)
+├── web/               # Mã nguồn giao diện React (trang quản trị)
 ├── data/
 │   ├── raw/           # Văn bản gốc tải về (không đưa lên git)
 │   └── processed/     # Dữ liệu đã tách/làm sạch (không đưa lên git)

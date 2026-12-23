@@ -1,2 +1,3 @@
 * text=auto
 *.sh text eol=lf
+app/static/owner/assets/* linguist-generated -diff

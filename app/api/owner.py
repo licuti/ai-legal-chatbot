@@ -35,7 +35,10 @@ from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["owner"], include_in_schema=False)
 
+# Bản build của web/admin (React). Không sửa tay: sửa ở web/admin rồi chạy `npm run build`.
 STATIC = Path(__file__).resolve().parent.parent / "static" / "owner"
+ASSET_TYPES = {".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+ASSETS = {p.name: p for p in (STATIC / "assets").glob("*") if p.suffix in ASSET_TYPES}
 API = "/v1/admin"
 LOGIN_PER_IP_PER_MINUTE = 5
 LOGIN_TOTAL_PER_MINUTE = 20
@@ -48,15 +51,14 @@ def page() -> FileResponse:
                         headers=SECURITY_HEADERS)
 
 
-@router.get("/admin/app.js")
-def script() -> FileResponse:
-    return FileResponse(STATIC / "app.js", media_type="application/javascript; charset=utf-8",
-                        headers=SECURITY_HEADERS)
-
-
-@router.get("/admin/app.css")
-def styles() -> FileResponse:
-    return FileResponse(STATIC / "app.css", media_type="text/css; charset=utf-8", headers=SECURITY_HEADERS)
+@router.get("/admin/assets/{name}")
+def asset(name: str) -> FileResponse:
+    path = ASSETS.get(name)
+    if path is None:
+        raise ApiError(404, "not_found", "Không tìm thấy tệp.")
+    # Tên tệp có mã băm theo nội dung, bản mới mang tên mới nên trình duyệt được giữ lâu.
+    return FileResponse(path, media_type=ASSET_TYPES[path.suffix],
+                        headers={**SECURITY_HEADERS, "Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # ---------------------------------------------------------------- Đăng nhập

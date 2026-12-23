@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Trang quản trị viết lại bằng React
+- `/admin` chuyển sang React, TypeScript, Vite và Tailwind; giữ giao diện và mọi chức năng. Mã nguồn ở `web/admin/`, bản dựng sẵn ở `app/static/owner/` nên máy chủ không cần Node.js (ADR 0014).
+- Hộp xác nhận nằm trong trang thay cho hộp thoại của trình duyệt.
+- API không đổi, không có migration.
+
 ### Nhà cung cấp AI
 - `/admin` có mục Nhà cung cấp AI: thêm cấu hình (Anthropic, OpenAI, Google hoặc dịch vụ tương thích OpenAI), kiểm tra kết nối, chạy 13 câu hỏi luật mẫu, đạt mới áp dụng được; quay lại cấu hình trước, nhà cung cấp dự phòng, chi phí và giới hạn mỗi tháng (ADR 0013, migration 0007).
 - Khóa API được mã hóa bằng khóa suy ra từ `APP_SECRET_KEY`. Cần cài thêm `cryptography`.

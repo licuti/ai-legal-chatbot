@@ -19,7 +19,7 @@ Cần stack ít thành phần, dễ vận hành, dễ thuê người, hỗ trợ
 | LLM | Qua API, đặt sau lớp `LLMClient` | Dễ đổi nhà cung cấp |
 | Embedding/rerank | Mô hình đa ngôn ngữ, chọn bằng thực nghiệm trên `eval/` | Ghi lại phiên bản |
 | Job nền | Celery/RQ + Redis | Cập nhật luật định kỳ |
-| Frontend | Next.js (dashboard) + widget JS thuần | Widget nhúng được vào web khách |
+| Frontend | Next.js (dashboard, đã thay bằng React + Vite ở ADR 0014) + widget JS thuần | Widget nhúng được vào web khách |
 | Đóng gói | Docker | Đồng nhất local/staging/production |
 
 ## Hệ quả
