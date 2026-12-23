@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app import admin as ops
-from app.api.dashboard import SECURITY_HEADERS
+from app.api.dashboard import asset_response, list_assets, page_response
 from app.db import connect_admin
 from app.errors import ApiError
 from app.owner_auth import (
@@ -35,10 +35,9 @@ from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["owner"], include_in_schema=False)
 
-# Bản build của web/admin (React). Không sửa tay: sửa ở web/admin rồi chạy `npm run build`.
+# Bản build của web/ (React). Không sửa tay: sửa ở web/src rồi chạy `npm run build` trong web/.
 STATIC = Path(__file__).resolve().parent.parent / "static" / "owner"
-ASSET_TYPES = {".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
-ASSETS = {p.name: p for p in (STATIC / "assets").glob("*") if p.suffix in ASSET_TYPES}
+ASSETS = list_assets(STATIC)
 API = "/v1/admin"
 LOGIN_PER_IP_PER_MINUTE = 5
 LOGIN_TOTAL_PER_MINUTE = 20
@@ -47,18 +46,12 @@ MAX_ROWS = 200
 
 @router.get("/admin")
 def page() -> FileResponse:
-    return FileResponse(STATIC / "index.html", media_type="text/html; charset=utf-8",
-                        headers=SECURITY_HEADERS)
+    return page_response(STATIC)
 
 
 @router.get("/admin/assets/{name}")
 def asset(name: str) -> FileResponse:
-    path = ASSETS.get(name)
-    if path is None:
-        raise ApiError(404, "not_found", "Không tìm thấy tệp.")
-    # Tên tệp có mã băm theo nội dung, bản mới mang tên mới nên trình duyệt được giữ lâu.
-    return FileResponse(path, media_type=ASSET_TYPES[path.suffix],
-                        headers={**SECURITY_HEADERS, "Cache-Control": "public, max-age=31536000, immutable"})
+    return asset_response(ASSETS, name)
 
 
 # ---------------------------------------------------------------- Đăng nhập

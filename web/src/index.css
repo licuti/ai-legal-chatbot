@@ -1,0 +1,64 @@
+/* Màu và phông lấy từ nhận diện chung app/static/brand/brand.css. Đặt trong lớp base để class của Tailwind ghi đè được. */
+@import 'tailwindcss' source('.');
+@import '../../app/static/brand/brand.css' layer(base);
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-tab: 761px;
+  --breakpoint-nav: 861px;
+  --breakpoint-split: 1001px;
+  --breakpoint-wide: 1181px;
+  --text-sm--line-height: 1.6;
+  --text-base--line-height: 1.6;
+  --text-xl--line-height: 1.2;
+  --text-2xl--line-height: 1.2;
+}
+
+@theme inline {
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: var(--head);
+  --font-mono: ui-monospace, Consolas, monospace;
+
+  /* Tên biến theo quy ước của shadcn/ui */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--card);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--blue);
+  --color-primary-foreground: #fff;
+  --color-muted: var(--bg);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--edge);
+  --color-ring: #6f9bff;
+
+  /* Màu riêng của Rõ Luật */
+  --color-ink: var(--ink);
+  --color-night: var(--night);
+  --color-pale: var(--pale);
+  --color-mark: var(--mark);
+  --color-ok: var(--ok);
+  --color-okbg: var(--okbg);
+  --color-warn: var(--warn);
+  --color-warnbg: var(--warnbg);
+  --color-badbg: var(--badbg);
+
+  /* Màu gắn cố định với từng nhóm kết quả trong biểu đồ */
+  --color-s-answered: #1a4fcf;
+  --color-s-nobasis: #dc8a12;
+  --color-s-clarify: #a855f7;
+  --color-s-smalltalk: #6b7280;
+  --color-s-handoff: #0f9f8f;
+  --color-s-failed: #b4237a;
+}
+
+@layer base {
+  * { border-color: var(--line); }
+  body { background: var(--bg); font-size: 15px; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  a:not([class]) { text-decoration: underline; }
+  progress { width: 100%; height: 10px; accent-color: var(--blue); }
+  input[type='checkbox'] { accent-color: var(--blue); }
+}

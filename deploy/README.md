@@ -65,7 +65,7 @@ Lưu ý:
    ```
 4. Khi đặt sau reverse proxy cùng máy, proxy phải gửi `X-Forwarded-Proto` và `X-Forwarded-For` (uvicorn chỉ tin proxy ở 127.0.0.1; ở nơi khác thì đặt `FORWARDED_ALLOW_IPS`).
 
-Giao diện `/admin` đã dựng sẵn trong `app/static/owner/`, máy chủ không cần Node.js. Cập nhật mã xong chỉ cần khởi động lại dịch vụ. Muốn sửa giao diện thì xem `web/README.md`.
+Giao diện `/admin` và `/dashboard` đã dựng sẵn trong `app/static/`, máy chủ không cần Node.js. Cập nhật mã xong chỉ cần khởi động lại dịch vụ. Muốn sửa giao diện thì xem `web/README.md`.
 
 ## Nhúng thử widget
 

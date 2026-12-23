@@ -4,8 +4,8 @@
 
 ## [Chưa phát hành]
 
-### Trang quản trị viết lại bằng React
-- `/admin` chuyển sang React, TypeScript, Vite và Tailwind; giữ giao diện và mọi chức năng. Mã nguồn ở `web/admin/`, bản dựng sẵn ở `app/static/owner/` nên máy chủ không cần Node.js (ADR 0014).
+### Trang quản trị và trang đối tác viết lại bằng React
+- `/admin` và `/dashboard` chuyển sang React, TypeScript, Vite và Tailwind; giữ giao diện và mọi chức năng. Mã nguồn ở `web/`, bản dựng sẵn ở `app/static/owner/` và `app/static/dashboard/` nên máy chủ không cần Node.js (ADR 0014).
 - Hộp xác nhận nằm trong trang thay cho hộp thoại của trình duyệt.
 - API không đổi, không có migration.
 

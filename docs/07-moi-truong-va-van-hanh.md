@@ -18,7 +18,7 @@ Dự án nằm trong `C:\laragon\www\ai-legal-chatbot`. Laragon tiện cho PHP/w
 | Python 3.11+ | Cho `app/`, `ingest/`, `eval/`; dùng virtualenv (`python -m venv .venv`) |
 | PostgreSQL 15+ có extension `pgvector` | Cách dễ nhất trên Windows là chạy bằng **Docker** (ảnh `pgvector/pgvector`) thay vì cài tay |
 | Docker Desktop (khuyến nghị) | Chạy PostgreSQL + Redis đồng nhất với server |
-| Node.js 22.12+ | Chỉ khi sửa `web/` (trang quản trị) |
+| Node.js 22.12+ | Chỉ khi sửa `web/` (trang quản trị, trang đối tác) |
 | Tesseract OCR (tùy chọn) | Khi cần đọc PDF scan |
 
 > Laragon có thể dùng để chạy web server/PostgreSQL nếu đã quen, nhưng cần kiểm tra bản PostgreSQL có hỗ trợ `pgvector`. Nếu không chắc, dùng Docker.

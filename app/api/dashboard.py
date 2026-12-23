@@ -11,8 +11,11 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 
+from app.errors import ApiError
+
 router = APIRouter(tags=["dashboard"], include_in_schema=False)
 
+# Bản build của web/ (React). Không sửa tay: sửa ở web/src rồi chạy `npm run build` trong web/.
 STATIC = Path(__file__).resolve().parent.parent / "static" / "dashboard"
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -26,25 +29,35 @@ SECURITY_HEADERS = {
 }
 
 
-def _file(name: str, media_type: str) -> FileResponse:
-    return FileResponse(STATIC / name, media_type=media_type, headers=SECURITY_HEADERS)
+ASSET_TYPES = {".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+
+
+def list_assets(static: Path) -> dict[str, Path]:
+    return {p.name: p for p in (static / "assets").glob("*") if p.suffix in ASSET_TYPES}
+
+
+def page_response(static: Path) -> FileResponse:
+    return FileResponse(static / "index.html", media_type="text/html; charset=utf-8",
+                        headers=SECURITY_HEADERS)
+
+
+def asset_response(assets: dict[str, Path], name: str) -> FileResponse:
+    path = assets.get(name)
+    if path is None:
+        raise ApiError(404, "not_found", "Không tìm thấy tệp.")
+    # Tên tệp có mã băm theo nội dung, bản mới mang tên mới nên trình duyệt được giữ lâu.
+    return FileResponse(path, media_type=ASSET_TYPES[path.suffix],
+                        headers={**SECURITY_HEADERS, "Cache-Control": "public, max-age=31536000, immutable"})
+
+
+ASSETS = list_assets(STATIC)
 
 
 @router.get("/dashboard")
 def page() -> FileResponse:
-    return _file("index.html", "text/html; charset=utf-8")
+    return page_response(STATIC)
 
 
-@router.get("/dashboard/app.js")
-def script() -> FileResponse:
-    return _file("app.js", "application/javascript; charset=utf-8")
-
-
-@router.get("/dashboard/common.js")
-def common() -> FileResponse:
-    return _file("common.js", "application/javascript; charset=utf-8")
-
-
-@router.get("/dashboard/app.css")
-def styles() -> FileResponse:
-    return _file("app.css", "text/css; charset=utf-8")
+@router.get("/dashboard/assets/{name}")
+def asset(name: str) -> FileResponse:
+    return asset_response(ASSETS, name)
