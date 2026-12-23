@@ -7,7 +7,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn()
   window.matchMedia = vi.fn(() => ({ matches: false })) as unknown as typeof window.matchMedia
   Element.prototype.scrollIntoView = vi.fn()
-  location.hash = ''
+  history.replaceState(null, '', '/')
 })
 afterEach(() => {
   cleanup()

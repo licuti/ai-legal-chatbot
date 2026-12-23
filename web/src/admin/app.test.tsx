@@ -74,7 +74,7 @@ it('duyệt đăng ký thì hiện khóa một lần, ẩn đi là mất', async
   const box = (await screen.findByLabelText('Gửi tới an@example.com')) as HTMLTextAreaElement
   expect(box.value).toContain('sk_live_BIMAT')
   expect(box.value).toContain('[ĐIỀN ĐỊA CHỈ TRANG]')
-  expect(location.hash).toBe('#dang-ky')
+  expect(location.pathname).toBe('/admin/dang-ky')
   await go(/Khách hàng/) // chuyển mục rồi quay lại vẫn còn
   await go(/Đăng ký/)
   await user.click(screen.getByRole('button', { name: 'Đã gửi, ẩn khóa' }))

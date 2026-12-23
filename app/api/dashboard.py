@@ -6,6 +6,7 @@ không nhúng khung, không gửi Referer.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -36,7 +37,10 @@ def list_assets(static: Path) -> dict[str, Path]:
     return {p.name: p for p in (static / "assets").glob("*") if p.suffix in ASSET_TYPES}
 
 
-def page_response(static: Path) -> FileResponse:
+def page_response(static: Path, view: str = "") -> FileResponse:
+    """Mỗi mục của trang có địa chỉ riêng (/admin/thong-ke) nhưng cùng một tệp; mục nào do trang tự chọn."""
+    if not re.fullmatch(r"[a-z-]*", view):
+        raise ApiError(404, "not_found", "Không tìm thấy trang.")
     return FileResponse(static / "index.html", media_type="text/html; charset=utf-8",
                         headers=SECURITY_HEADERS)
 
@@ -56,6 +60,11 @@ ASSETS = list_assets(STATIC)
 @router.get("/dashboard")
 def page() -> FileResponse:
     return page_response(STATIC)
+
+
+@router.get("/dashboard/{view}")
+def view_page(view: str) -> FileResponse:
+    return page_response(STATIC, view)
 
 
 @router.get("/dashboard/assets/{name}")

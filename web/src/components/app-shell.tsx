@@ -5,29 +5,54 @@ import { Logo } from './login-frame'
 
 export type View<T extends string = string> = { id: T; name: string; icon: string }
 
-/** Mục đang xem đi theo phần # của địa chỉ. Địa chỉ lạ thì về mục đầu. */
-export function useHashView<T extends string>(views: readonly View<T>[]) {
-  const fromHash = useCallback((): T => views.find((v) => v.id === location.hash.slice(1))?.id ?? views[0].id, [views])
-  const [view, setView] = useState<T>(fromHash)
+/**
+ * Mục đang xem đi theo địa chỉ, ví dụ /admin/thong-ke. Địa chỉ lạ thì về mục đầu.
+ * Liên kết kiểu cũ có dấu # (/admin#thong-ke) được đổi sang địa chỉ mới.
+ */
+export function usePathView<T extends string>(base: string, views: readonly View<T>[]) {
+  const fromUrl = useCallback((): T => {
+    const old = location.hash.slice(1)
+    if (views.some((v) => v.id === old)) history.replaceState(null, '', `${base}/${old}`)
+    return views.find((v) => `${base}/${v.id}` === location.pathname)?.id ?? views[0].id
+  }, [base, views])
+  const [view, setView] = useState<T>(fromUrl)
   const shown = useRef(view)
   const show = useCallback((id: T) => {
+    if (location.pathname !== `${base}/${id}`) history.pushState(null, '', `${base}/${id}`)
     shown.current = id
     setView(id)
     window.scrollTo(0, 0)
-  }, [])
+  }, [base])
   useEffect(() => {
-    const onHash = () => {
-      if (fromHash() === shown.current) return
+    const go = (id: T) => {
+      if (id === shown.current) return
       notify('')
-      show(fromHash())
+      show(id)
     }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [fromHash, show])
+    const onUrl = () => go(fromUrl())
+    // Liên kết tới một mục thì đổi mục tại chỗ, không tải lại trang. Bấm kèm Ctrl vẫn mở tab mới như thường.
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element).closest?.('a')
+      if (!link || link.target || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+      const to = views.find((v) => link.getAttribute('href') === `${base}/${v.id}`)
+      if (!to) return
+      e.preventDefault()
+      go(to.id)
+    }
+    window.addEventListener('popstate', onUrl)
+    window.addEventListener('hashchange', onUrl)
+    document.addEventListener('click', onClick)
+    return () => {
+      window.removeEventListener('popstate', onUrl)
+      window.removeEventListener('hashchange', onUrl)
+      document.removeEventListener('click', onClick)
+    }
+  }, [base, views, fromUrl, show])
   return { view, show }
 }
 
 type Props<T extends string> = {
+  base: string
   views: readonly View<T>[]
   view: T
   counts?: Partial<Record<T, number>>
@@ -37,7 +62,7 @@ type Props<T extends string> = {
   content: Record<T, React.ReactNode>
 }
 /** Khung trang sau đăng nhập. Mọi mục luôn được giữ trong trang, chỉ ẩn đi, để không mất chữ đang nhập dở khi chuyển mục. */
-export function AppShell<T extends string>({ views, view, counts, user, note, onLogout, content }: Props<T>) {
+export function AppShell<T extends string>({ base, views, view, counts, user, note, onLogout, content }: Props<T>) {
   const nav = useRef<HTMLElement>(null)
   useEffect(() => {
     nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -50,7 +75,7 @@ export function AppShell<T extends string>({ views, view, counts, user, note, on
           {views.map((v) => (
             <a
               key={v.id}
-              href={`#${v.id}`}
+              href={`${base}/${v.id}`}
               aria-current={v.id === view ? 'page' : undefined}
               className="flex min-h-11 flex-none items-center gap-3 rounded-lg px-3 font-medium whitespace-nowrap text-inherit no-underline hover:bg-white/8 aria-[current]:bg-white/14 aria-[current]:font-semibold aria-[current]:text-white"
             >

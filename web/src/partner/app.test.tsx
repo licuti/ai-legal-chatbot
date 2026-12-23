@@ -156,3 +156,26 @@ it('mã nhúng chỉ ghi phần khác mặc định và không cho chữ thoát 
     .toBe('<script src="https://x/widget.js" data-key="pk_1" data-title="&quot;>&lt;b>&amp;" data-welcome="a b" data-color="#000000" data-position="left" async></script>')
   expect([textOn('#1a4fcf'), textOn('#ffee00')]).toEqual(['#fff', '#111827'])
 })
+
+const current = async () => within(await screen.findByRole('navigation')).getByRole('link', { current: 'page' }).textContent
+
+it('mở thẳng địa chỉ con vào đúng mục, nút lùi quay về mục trước', async () => {
+  history.replaceState(null, '', '/dashboard/khoa-api')
+  render(<App />)
+  expect(await current()).toBe('Khóa và API')
+  await go('Khung chat')
+  expect(location.pathname).toBe('/dashboard/widget')
+  history.back()
+  await waitFor(async () => expect(await current()).toBe('Khóa và API'))
+})
+
+it('liên kết cũ có dấu # được đổi sang địa chỉ mới, địa chỉ lạ thì về mục đầu', async () => {
+  history.replaceState(null, '', '/dashboard#thanh-toan')
+  const { unmount } = render(<App />)
+  expect(await current()).toBe('Gói và hóa đơn')
+  expect(location.pathname + location.hash).toBe('/dashboard/thanh-toan')
+  unmount()
+  history.replaceState(null, '', '/dashboard/khong-co')
+  render(<App />)
+  expect(await current()).toBe('Tổng quan')
+})

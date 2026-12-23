@@ -29,7 +29,7 @@ export function SignupsView({ issued, onHide }: { issued: Issued | null; onHide:
       {issued && <IssuedKey key={issued.text} issued={issued} onHide={onHide} />}
       {waiting > 0 && (
         <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-warnbg px-5 py-4 text-[#5b3300]">
-          <b>{waiting} đăng ký đang chờ duyệt.</b><a href="#viec">Xem và duyệt</a>
+          <b>{waiting} đăng ký đang chờ duyệt.</b><a href="/admin/viec">Xem và duyệt</a>
         </p>
       )}
       <Card>

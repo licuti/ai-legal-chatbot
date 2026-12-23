@@ -38,6 +38,8 @@ def test_page_and_assets_are_strict(client, page):
         assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp and "'unsafe-" not in csp
         assert r.headers["x-frame-options"] == "DENY" and r.headers["referrer-policy"] == "no-referrer"
         assert ("immutable" if path != page else "no-store") in r.headers["cache-control"]
+    sub = client.get(f"{page}/muc-bat-ky")
+    assert sub.text == html and sub.headers["content-security-policy"] == client.get(page).headers["content-security-policy"]
     for path in ("assets/khong-co.js", "assets/..%2Findex.html", "source.sha256"):
         assert client.get(f"{page}/{path}").status_code == 404
     assert all("src=" in m for m in re.findall(r"<script\b([^>]*)>", html))

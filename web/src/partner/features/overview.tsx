@@ -81,10 +81,10 @@ function Setup({ tenant, keys }: { tenant: Tenant; keys: ApiKey[] }) {
   const fields = tenant.fields.filter((f) => f.enabled).map((f) => f.name)
   const ways = Object.keys(tenant.config.handoff)
   const steps = [
-    { ok: tenant.origins.length > 0, done: 'Trang web đã khai', note: tenant.origins.join(', '), todo: 'Chưa khai trang web', href: '#widget' },
-    { ok: keys.some((k) => k.kind === 'pk' && !k.revoked_at), done: 'Đã có khóa công khai', todo: 'Chưa có khóa công khai', href: '#widget' },
-    { ok: fields.length > 0, done: 'Lĩnh vực đang bật', note: fields.join(', '), todo: 'Chưa bật lĩnh vực nào', href: '#cau-tra-loi' },
-    { ok: ways.length > 0, done: 'Liên hệ người tư vấn', note: ways.join(', '), todo: 'Chưa có liên hệ người tư vấn', href: '#cau-tra-loi' },
+    { ok: tenant.origins.length > 0, done: 'Trang web đã khai', note: tenant.origins.join(', '), todo: 'Chưa khai trang web', href: '/dashboard/widget' },
+    { ok: keys.some((k) => k.kind === 'pk' && !k.revoked_at), done: 'Đã có khóa công khai', todo: 'Chưa có khóa công khai', href: '/dashboard/widget' },
+    { ok: fields.length > 0, done: 'Lĩnh vực đang bật', note: fields.join(', '), todo: 'Chưa bật lĩnh vực nào', href: '/dashboard/cau-tra-loi' },
+    { ok: ways.length > 0, done: 'Liên hệ người tư vấn', note: ways.join(', '), todo: 'Chưa có liên hệ người tư vấn', href: '/dashboard/cau-tra-loi' },
   ]
   return (
     <ul>

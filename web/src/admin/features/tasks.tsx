@@ -25,7 +25,7 @@ export function TasksView({ tasks, selected, onSelect, filter, onFilter }: {
   return (
     <>
       <PageHeader title="Việc cần làm" note={new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}>
-        {canEdit && <a className={buttonVariants()} href="#hoa-don"><Icon name="plus" />Lập hóa đơn</a>}
+        {canEdit && <a className={buttonVariants()} href="/admin/hoa-don"><Icon name="plus" />Lập hóa đơn</a>}
       </PageHeader>
       <Kpis />
       <Split

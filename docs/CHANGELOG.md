@@ -7,6 +7,7 @@
 ### Trang quản trị và trang đối tác viết lại bằng React
 - `/admin` và `/dashboard` chuyển sang React, TypeScript, Vite và Tailwind; giữ giao diện và mọi chức năng. Mã nguồn ở `web/`, bản dựng sẵn ở `app/static/owner/` và `app/static/dashboard/` nên máy chủ không cần Node.js (ADR 0014).
 - Hộp xác nhận nằm trong trang thay cho hộp thoại của trình duyệt.
+- Mỗi mục có địa chỉ riêng, ví dụ `/admin/thong-ke`, `/dashboard/khoa-api`. Liên kết cũ có dấu `#` tự chuyển sang địa chỉ mới.
 - API không đổi, không có migration.
 
 ### Nhà cung cấp AI

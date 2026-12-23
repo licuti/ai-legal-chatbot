@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { AppShell, useHashView } from '@/components/app-shell'
+import { AppShell, usePathView } from '@/components/app-shell'
 import { aiQuery, customersQuery, invoicesQuery, lawsQuery, signupsQuery } from '@/admin/lib/api'
 import { count, isoDay } from '@/lib/format'
 import { SessionContext, type InvoiceDraft, type Issued } from '@/admin/lib/session'
@@ -41,7 +41,7 @@ function newInvoice(plans: Plan[]): InvoiceDraft {
 }
 
 export function Shell({ me, onLogout }: { me: Me; onLogout: () => Promise<void> }) {
-  const { view, show } = useHashView<ViewId>(VIEWS)
+  const { view, show } = usePathView<ViewId>('/admin', VIEWS)
   const [task, setTask] = useState('')
   const [filter, setFilter] = useState<TaskKind | ''>('')
   const [issued, setIssued] = useState<Issued | null>(null)
@@ -60,7 +60,6 @@ export function Shell({ me, onLogout }: { me: Me; onLogout: () => Promise<void> 
     // Đổi mục rồi đưa con trỏ tới phần cần xem.
     const jump = (id: ViewId, focus: string, change: () => void) => {
       flushSync(() => { change(); show(id) })
-      location.hash = `#${id}`
       document.getElementById(focus)?.focus()
     }
     return {
@@ -99,6 +98,7 @@ export function Shell({ me, onLogout }: { me: Me; onLogout: () => Promise<void> 
   return (
     <SessionContext value={session}>
       <AppShell
+        base="/admin"
         views={VIEWS}
         view={view}
         counts={counts}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { AppShell, useHashView } from '@/components/app-shell'
+import { AppShell, usePathView } from '@/components/app-shell'
 import { billingQuery, tenantQuery } from '../lib/api'
 import { AnswersView } from './answers'
 import { BillingView } from './billing'
@@ -18,7 +18,7 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number]['id']
 
 export function Shell({ onLogout }: { onLogout: () => void }) {
-  const { view } = useHashView<ViewId>(VIEWS)
+  const { view } = usePathView<ViewId>('/dashboard', VIEWS)
   // Khóa công khai vừa tạo, để điền vào mã nhúng. Máy chủ chỉ trả về một lần.
   const [publicKey, setPublicKey] = useState<string | null>(null)
   const tenant = useQuery(tenantQuery).data
@@ -26,6 +26,7 @@ export function Shell({ onLogout }: { onLogout: () => void }) {
   if (!tenant) return null
   return (
     <AppShell
+      base="/dashboard"
       views={VIEWS}
       view={view}
       user={tenant.name + (tenant.status === 'suspended' ? ' (đã tạm ngừng)' : '')}

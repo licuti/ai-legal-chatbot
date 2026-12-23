@@ -49,6 +49,11 @@ def page() -> FileResponse:
     return page_response(STATIC)
 
 
+@router.get("/admin/{view}")
+def view_page(view: str) -> FileResponse:
+    return page_response(STATIC, view)
+
+
 @router.get("/admin/assets/{name}")
 def asset(name: str) -> FileResponse:
     return asset_response(ASSETS, name)
