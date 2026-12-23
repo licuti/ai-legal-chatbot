@@ -239,13 +239,13 @@ def test_account_rules(app_env, conn):
 
 def test_static_page_is_strict(app_env):
     c = _client(app_env)
-    for path in ("/admin", "/admin/app.js", "/admin/app.css", "/admin/laws.js", "/admin/laws.css", "/dashboard/common.js"):
+    for path in ("/admin", "/admin/app.js", "/admin/app.css", "/admin/laws.js", "/admin/laws.css", "/admin/ai.js", "/admin/ai.css", "/dashboard/common.js"):
         r = c.get(path)
         assert r.status_code == 200 and "'unsafe-inline'" not in r.headers["content-security-policy"]
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert all("src=" in m for m in re.findall(r"<script\b([^>]*)>", html))
     assert "<style" not in html and " style=" not in html and not re.search(r"\son\w+=", html)
-    for js in (STATIC / "app.js", STATIC / "laws.js", STATIC.parent / "dashboard" / "common.js"):
+    for js in (STATIC / "app.js", STATIC / "laws.js", STATIC / "ai.js", STATIC.parent / "dashboard" / "common.js"):
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(",
                              js.read_text(encoding="utf-8"))
     assert not any("admin" in p for p in c.get("/openapi.json").json()["paths"])

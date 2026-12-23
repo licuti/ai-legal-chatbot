@@ -179,7 +179,7 @@ class FakeAI:
 
 def _run_review(client, uid, monkeypatch, reply):
     ai = FakeAI(reply)
-    monkeypatch.setattr(law_review, "get_provider", lambda s: ai)
+    monkeypatch.setattr(law_review, "current_provider", lambda s: ai)
     monkeypatch.setattr(law_review, "launch", law_review.run)  # chạy ngay thay vì chạy nền
     assert client.post(f"{API}/uploads/{uid}/review").status_code == 202
     return ai, _get(client, uid)

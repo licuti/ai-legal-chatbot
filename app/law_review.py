@@ -13,10 +13,11 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from app.ai import current_provider
 from app.config import get_settings
 from app.db import connect_admin
 from app.laws import get_upload, is_running, save_findings, suggestion_level, to_chunks
-from app.llm import LLMError, get_provider
+from app.llm import LLMError
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +107,10 @@ def review_batch(complete: Callable[[str, str], str], batch: list[dict]) -> tupl
 
 def start(conn, upload_id) -> list[list[dict]]:
     """Đánh dấu đang rà và trả về các phần cần đọc. Gọi `launch` sau khi giao dịch này đã lưu."""
-    if not hasattr(get_provider(get_settings()), "complete"):
+    provider = current_provider(get_settings())
+    if getattr(provider, "over_limit", False):
+        raise ValueError("Đã tới giới hạn chi phí AI của tháng này nên chưa rà soát được.")
+    if not hasattr(provider, "complete"):
         raise ValueError("Máy chủ chưa cấu hình mô hình AI nên chưa rà soát được.")
     up = get_upload(conn, upload_id, editing=True)
     if is_running(conn, up):
@@ -123,7 +127,7 @@ def start(conn, upload_id) -> list[list[dict]]:
 def run(upload_id, batches: list[list[dict]]) -> None:
     complete = True
     try:
-        provider = get_provider(get_settings())
+        provider = current_provider(get_settings())
         with ThreadPoolExecutor(WORKERS) as pool:
             for found, whole in pool.map(lambda b: review_batch(provider.complete, b), batches):
                 complete = complete and whole

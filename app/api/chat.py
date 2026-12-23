@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Annotated
 
@@ -5,14 +6,16 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.ai import current_provider
 from app.auth import Principal, authenticate
 from app.config import Settings, get_settings
 from app.conversation import Turn
 from app.errors import ApiError
-from app.llm import LLMError, LLMProvider, get_provider
+from app.llm import LLMError, LLMProvider
 from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 from app.service import begin_stream, handle_chat, run_stream
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["chat"])
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}  # no: tắt bộ đệm của Nginx
@@ -43,9 +46,10 @@ class ChatRequest(BaseModel):
 
 def get_llm(settings: Settings = Depends(get_settings)) -> LLMProvider:
     try:
-        return get_provider(settings)
+        return current_provider(settings)
     except LLMError as exc:
-        raise ApiError(503, "llm_unavailable", str(exc)) from exc
+        log.error("Không có nhà cung cấp AI: %s", exc)
+        raise ApiError(503, "llm_unavailable", "Chưa trả lời được lúc này, vui lòng thử lại sau.") from exc
 
 
 @router.post("/chat")

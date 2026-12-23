@@ -13,6 +13,8 @@ GRANT INSERT ON signup_requests TO legal_app;
 REVOKE ALL ON admin_users, admin_sessions, admin_log FROM legal_app;
 -- Bản nháp văn bản luật: chỉ trang /admin.
 REVOKE ALL ON law_uploads, law_findings FROM legal_app;
+-- Khóa API và cấu hình nhà cung cấp AI: chỉ trang /admin và app/ai.py (ADMIN_DATABASE_URL).
+REVOKE ALL ON ai_configs, ai_settings, ai_usage FROM legal_app;
 GRANT INSERT, UPDATE ON plan_requests TO legal_app;
 GRANT INSERT, DELETE ON tenant_fields, tenant_origins TO legal_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO legal_app;

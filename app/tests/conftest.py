@@ -66,7 +66,8 @@ def conn(settings_env):
     """Kết nối tới DB test; dọn dữ liệu sau mỗi test."""
     with psycopg.connect(settings_env, row_factory=psycopg.rows.dict_row, autocommit=True) as c:
         yield c
-        c.execute("TRUNCATE tenants, documents, request_log, law_uploads CASCADE")
+        c.execute("TRUNCATE tenants, documents, request_log, law_uploads, ai_configs, ai_usage CASCADE")
+        c.execute("UPDATE ai_settings SET active = 'env', previous = NULL, backup = NULL, monthly_limit_usd = NULL")
 
 
 @pytest.fixture

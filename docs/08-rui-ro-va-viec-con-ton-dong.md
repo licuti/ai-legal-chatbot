@@ -51,7 +51,7 @@ Danh sách các vấn đề đã nhận diện nhưng chưa giải quyết xong.
 
 | # | Vấn đề | Ưu tiên | Hướng xử lý | Người phụ trách | Trạng thái |
 |---|---|---|---|---|---|
-| E1 | Dự phòng khi nhà cung cấp LLM gặp sự cố hoặc đổi giá | P2 | Mô hình dự phòng sau lớp `LLMClient`; cơ chế chuyển đổi và thử định kỳ | | Mở |
+| E1 | Dự phòng khi nhà cung cấp LLM gặp sự cố hoặc đổi giá | P2 | Mô hình dự phòng sau lớp `LLMClient`; cơ chế chuyển đổi và thử định kỳ | | Đã có cơ chế trong /admin (ADR 0013); chưa chọn bên dự phòng |
 | E2 | Công cụ cho nhà phát triển: khóa sandbox, SDK mẫu, tài liệu API, trang trạng thái | P2 | Làm cùng giai đoạn 3 | | Mở |
 
 ## F. Con người và nguồn lực

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/dashboard/app.css">
   <link rel="stylesheet" href="/admin/app.css">
   <link rel="stylesheet" href="/admin/laws.css">
+  <link rel="stylesheet" href="/admin/ai.css">
 </head>
 <body>
   <p id="banner" class="banner" role="status" hidden></p>
@@ -54,6 +55,7 @@
         <a href="#khach-hang"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#users"/></svg>Khách hàng</a>
         <a href="#hoa-don"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#card"/></svg>Hóa đơn</a>
         <a href="#van-ban"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#list"/></svg>Văn bản luật</a>
+        <a href="#ai"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#tune"/></svg>Nhà cung cấp AI</a>
         <a href="#thong-ke"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#chart"/></svg>Thống kê</a>
         <a href="#nhat-ky"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#clock"/></svg>Nhật ký</a>
       </nav>
@@ -236,6 +238,60 @@
         </div>
       </div>
 
+      <div id="ai" class="view" hidden>
+        <div class="ph">
+          <div><h1>Nhà cung cấp AI</h1><p>Chọn mô hình AI viết câu trả lời cho mọi khách.</p></div>
+          <button id="ai-add" type="button" data-owner><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#plus"/></svg>Thêm cấu hình</button>
+        </div>
+        <div id="ai-alerts"></div>
+        <section id="ai-now" class="card ainow" aria-label="Đang dùng"></section>
+        <section id="ai-new" class="card" hidden>
+          <h2 id="ai-form-title">Thêm cấu hình</h2>
+          <form id="ai-form" autocomplete="off">
+            <div class="grid2">
+              <div><label for="ai-provider">Nhà cung cấp</label><select id="ai-provider"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="google">Google</option><option value="other">Khác (tương thích OpenAI)</option></select></div>
+              <div id="ai-url-box" hidden><label for="ai-url">Địa chỉ API</label><input id="ai-url" maxlength="300" placeholder="https://api.example.com/v1" spellcheck="false" autocapitalize="none"></div>
+              <div><label for="ai-key">Khóa API</label><input id="ai-key" type="password" maxlength="500" autocomplete="new-password" spellcheck="false" aria-describedby="ai-key-hint"><p id="ai-key-hint" class="hint"></p></div>
+              <div><label for="ai-model">Mô hình</label><div class="modelpick"><input id="ai-model" list="ai-models" maxlength="200" required spellcheck="false" autocapitalize="none" autocomplete="off"><button id="ai-list-models" type="button" class="secondary">Tải danh sách</button></div><datalist id="ai-models"></datalist><p class="hint">Gõ đúng tên mô hình, hoặc nhập khóa rồi tải danh sách để chọn.</p></div>
+            </div>
+            <details>
+              <summary>Đơn giá và tùy chọn nâng cao</summary>
+              <div class="grid2">
+                <div><label for="ai-in">Giá gửi đi (USD mỗi 1 triệu token)</label><input id="ai-in" inputmode="decimal" placeholder="Xem bảng giá của nhà cung cấp"></div>
+                <div><label for="ai-out">Giá nhận về (USD mỗi 1 triệu token)</label><input id="ai-out" inputmode="decimal" placeholder="Xem bảng giá của nhà cung cấp"></div>
+                <div><label for="ai-timeout">Thời gian chờ tối đa (giây)</label><input id="ai-timeout" type="number" min="5" max="300" value="60" required></div>
+                <div><label for="ai-tokens">Độ dài câu trả lời tối đa (token)</label><input id="ai-tokens" type="number" min="500" max="64000" value="4000" required><p class="hint">Gồm cả phần suy nghĩ của mô hình. Đặt thấp thì câu trả lời có thể bị cắt.</p></div>
+                <div id="ai-effort-box"><label for="ai-effort">Mức suy nghĩ</label><select id="ai-effort"><option value="">Theo mặc định của mô hình</option><option value="low">Thấp, nhanh hơn</option><option value="medium">Vừa</option><option value="high">Cao, chậm hơn</option></select></div>
+              </div>
+            </details>
+            <p id="ai-probe-out" role="status" hidden></p>
+            <div class="acts">
+              <button id="ai-probe" type="button" class="secondary">Kiểm tra kết nối</button>
+              <button id="ai-save" type="submit">Lưu và chạy câu hỏi mẫu</button>
+              <button id="ai-cancel" type="button" class="secondary">Đóng</button>
+            </div>
+            <p class="hint">Hệ thống hỏi 13 câu luật mẫu và tính tiền như câu hỏi thật. Bot chỉ đổi khi cấu hình đạt và bạn bấm Áp dụng.</p>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Cấu hình đã lưu</h2>
+          <ul id="ai-list" class="plain"></ul>
+          <div id="ai-empty" class="empty" hidden><p>Chưa có cấu hình nào. Bấm Thêm cấu hình để bắt đầu.</p></div>
+        </section>
+        <section class="card">
+          <h2>Chi phí tháng này</h2>
+          <p id="ai-spent"></p>
+          <div class="scroll"><table id="ai-usage"><thead><tr><th>Cấu hình</th><th class="num">Lượt gọi</th><th class="num">Lỗi</th><th class="num">Token</th><th class="num">Chi phí</th></tr></thead><tbody></tbody></table></div>
+          <div id="ai-usage-empty" class="empty" hidden><p>Tháng này chưa có lượt gọi AI nào.</p></div>
+          <form id="ai-limit" data-owner>
+            <div><label for="ai-limit-usd">Giới hạn mỗi tháng (USD)</label><input id="ai-limit-usd" inputmode="decimal" placeholder="Không giới hạn"></div>
+            <div><label for="ai-limit-warn">Cảnh báo khi dùng tới (%)</label><input id="ai-limit-warn" type="number" min="1" max="100" required></div>
+            <button id="ai-limit-save" type="submit" class="secondary">Lưu giới hạn</button>
+          </form>
+          <p class="hint">Tới giới hạn thì bot ngừng trả lời câu hỏi luật cho tới tháng sau hoặc tới khi bạn tăng giới hạn. Đây là số hệ thống tự tính, hóa đơn của nhà cung cấp mới là số chính thức.</p>
+        </section>
+      </div>
+
       <div id="nhat-ky" class="view" hidden>
         <div class="ph"><div><h1>Nhật ký</h1><p>Mọi thao tác thay đổi trên trang này.</p></div></div>
         <section class="card">
@@ -248,5 +304,6 @@
   <script src="/dashboard/common.js"></script>
   <script src="/admin/app.js"></script>
   <script src="/admin/laws.js"></script>
+  <script src="/admin/ai.js"></script>
 </body>
 </html>

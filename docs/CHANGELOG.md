@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Nhà cung cấp AI
+- `/admin` có mục Nhà cung cấp AI: thêm cấu hình (Anthropic, OpenAI, Google hoặc dịch vụ tương thích OpenAI), kiểm tra kết nối, chạy 13 câu hỏi luật mẫu, đạt mới áp dụng được; quay lại cấu hình trước, nhà cung cấp dự phòng, chi phí và giới hạn mỗi tháng (ADR 0013, migration 0007).
+- Khóa API được mã hóa bằng khóa suy ra từ `APP_SECRET_KEY`. Cần cài thêm `cryptography`.
+- Lỗi `503 llm_unavailable` không còn nêu chi tiết cấu hình cho người gọi API.
+
 ### Quản trị khách hàng
 - Chi tiết khách trong `/admin` hiện các khóa (phần đầu, loại, lần dùng gần nhất) và cho thu hồi.
 
