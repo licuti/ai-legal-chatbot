@@ -1,16 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { ActionButton, Actions, DetailTitle, Empty, Facts, PageHeader, QueueItem, revealDetail, Split, useSubmit } from '@/components/common'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardTitle } from '@/components/ui/card'
-import { Checkbox, Field, Hint, Input, Label, NativeSelect, Textarea } from '@/components/ui/form'
-import { numeric, Table, TableCell, TableHead } from '@/components/ui/table'
+import { CircleCheckIcon, DownloadIcon, FileTextIcon, TriangleAlertIcon, ArrowLeftIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { ActionButton, EmptyNote, Facts, Page, PageHeader, QueueItem, revealDetail, Split, useSubmit } from '@/components/common'
+import { StatusBadge } from '@/components/status-badge'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { ItemGroup } from '@/components/ui/item'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Progress } from '@/components/ui/progress'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { api, uploadQuery } from '@/admin/lib/api'
 import { queryClient } from '@/lib/http'
 import { dateTime, viDay } from '@/lib/format'
 import { findingTitle, nearby, positionOf, reviewRows, type Selected } from '@/admin/lib/law-review'
-import { confirm, notify } from '@/lib/notify'
+import { confirm } from '@/lib/confirm'
 import { useSession } from '@/admin/lib/session'
 import type { Finding, LawIndex, LawUpload } from '@/admin/lib/types'
 import { refreshLaws } from './laws'
@@ -60,7 +68,8 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
   useEffect(() => {
     if (before.current === 'running' && up.review_status !== 'running') {
       const done = up.review_status === 'done'
-      notify(done ? 'AI đã rà xong.' : 'AI rà chưa hết văn bản. Bạn có thể bấm rà lại.', !done)
+      if (done) toast.success('AI đã rà xong.')
+      else toast.warning('AI rà chưa hết văn bản. Bạn có thể bấm rà lại.')
     }
     before.current = up.review_status
   }, [up.review_status])
@@ -75,7 +84,7 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
     const d = await work
     setEditing(null)
     await put(d)
-    notify(typeof done === 'string' ? done : done(d))
+    toast.success(typeof done === 'string' ? done : done(d))
     focusPanel()
   }
   async function saveForm() {
@@ -111,36 +120,38 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
       (up.other_versions.length ? ` Kho đã có ${up.other_versions.length} phiên bản khác cùng số hiệu; phiên bản trước sẽ tự kết thúc vào ngày bản này có hiệu lực.` : '')
 
   return (
-    <>
-      <ActionButton variant="link" run={async () => {
+    <Page>
+      <ActionButton variant="ghost" size="sm" className="self-start" run={async () => {
         if (!(await leaveEditor())) return
         if (dirty && !(await confirm({ title: 'Bỏ thông tin văn bản chưa lưu?', action: 'Bỏ thông tin', danger: true }))) return
         await onClose()
-      }}>Về danh sách văn bản</ActionButton>
+      }}><ArrowLeftIcon />Về danh sách văn bản</ActionButton>
       <PageHeader title={<span id="law-title" tabIndex={-1} className="outline-none wrap-anywhere">{nameOf(up)}</span>}
         note={`${up.articles.length} Điều, tải lên bởi ${up.uploaded_by} ${dateTime(up.created_at)}`}>
-        <Actions className="mt-0">
-          <Badge variant={published ? 'ok' : 'warn'}>{published ? 'Bot đang dùng' : 'Bản nháp, bot chưa dùng'}</Badge>
-          <a href={`/v1/admin${url}/file`} download>Tải file gốc</a>
-        </Actions>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge tone={published ? 'ok' : 'warn'}>{published ? 'Bot đang dùng' : 'Bản nháp, bot chưa dùng'}</StatusBadge>
+          <a href={`/v1/admin${url}/file`} download className={buttonVariants({ variant: 'outline', size: 'sm', className: 'text-foreground' })}><DownloadIcon />Tải file gốc</a>
+        </div>
       </PageHeader>
 
       <MetaForm form={form} index={index} locked={locked} onChange={(f) => { setForm(f); setDirty(true) }}
-        onSave={async () => { await saveForm(); notify('Đã lưu thông tin văn bản.') }} />
+        onSave={async () => { await saveForm(); toast.success('Đã lưu thông tin văn bản.') }} />
 
-      <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        <div className="flex-[1_1_320px]">
-          <CardTitle>2. AI rà soát</CardTitle>
-          <p role="status">{aiText}</p>
-          {running && <progress aria-label="Tiến độ AI rà soát" max={up.review_total || 1} value={up.review_done} className="mt-2.5" />}
-        </div>
-        {!locked && !running && (
-          <ActionButton run={async () => {
-            if (!(await leaveEditor())) return
-            await api('POST', `${url}/review`)
-            await put(await api<LawUpload>('GET', url))
-          }}>{up.review_status === 'none' ? 'Nhờ AI rà soát' : 'Rà lại'}</ActionButton>
-        )}
+      <Card>
+        <CardHeader>
+          <CardTitle><h2>2. AI rà soát</h2></CardTitle>
+          <CardDescription role="status">{aiText}</CardDescription>
+          {!locked && !running && (
+            <CardAction>
+              <ActionButton run={async () => {
+                if (!(await leaveEditor())) return
+                await api('POST', `${url}/review`)
+                await put(await api<LawUpload>('GET', url))
+              }}>{up.review_status === 'none' ? 'Nhờ AI rà soát' : 'Rà lại'}</ActionButton>
+            </CardAction>
+          )}
+        </CardHeader>
+        {running && <CardContent><Progress aria-label="Tiến độ AI rà soát" max={up.review_total || 1} value={up.review_done} /></CardContent>}
       </Card>
 
       <Split
@@ -148,20 +159,20 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
         label="3. Duyệt các mục cần xem"
         queue={
           <>
-            <div className="border-b px-4 py-3.5">
-              <h2 className="mb-3 text-xl">3. Duyệt các mục cần xem</h2>
-              <NativeSelect aria-label="Xem một Điều" value={selected.startsWith('a') ? selected.slice(1) : ''} onChange={(e) => pick(e.target.value ? `a${Number(e.target.value)}` : '')}>
-                <option value="">Xem một Điều bất kỳ</option>
-                {up.articles.map((a, i) => <option key={i} value={i}>{a.text.split('\n')[0].slice(0, 90)}</option>)}
+            <div className="grid gap-3 border-b p-4">
+              <h2 className="text-base">3. Duyệt các mục cần xem</h2>
+              <NativeSelect className="w-full" aria-label="Xem một Điều" value={selected.startsWith('a') ? selected.slice(1) : ''} onChange={(e) => pick(e.target.value ? `a${Number(e.target.value)}` : '')}>
+                <NativeSelectOption value="">Xem một Điều bất kỳ</NativeSelectOption>
+                {up.articles.map((a, i) => <NativeSelectOption key={i} value={i}>{a.text.split('\n')[0].slice(0, 90)}</NativeSelectOption>)}
               </NativeSelect>
             </div>
-            <ul className="max-h-[340px] overflow-y-auto split:max-h-[620px]">
+            <ItemGroup className="max-h-80 gap-0 overflow-y-auto lg:max-h-[620px]">
               {rows.map((r) => (
-                <QueueItem key={r.id} current={r.id === selected} icon={r.must ? 'warn' : r.id === 'safe' ? 'check' : 'file'} tone={r.must ? 'bad' : undefined}
+                <QueueItem key={r.id} current={r.id === selected} icon={r.must ? TriangleAlertIcon : r.id === 'safe' ? CircleCheckIcon : FileTextIcon} tone={r.must ? 'bad' : undefined}
                   title={r.title} note={r.must ? `Bắt buộc. ${r.note}` : r.note} late={r.must} onPick={() => pick(r.id)} />
               ))}
-            </ul>
-            {!rows.length && <div className="m-4"><Empty>Không có mục nào cần xem.</Empty></div>}
+            </ItemGroup>
+            {!rows.length && <div className="p-4"><EmptyNote>Không có mục nào cần xem.</EmptyNote></div>}
           </>
         }
       >
@@ -174,15 +185,16 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
         )}
       </Split>
 
-      <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3.5">
-        <p role="status" className="flex-[1_1_320px] font-medium text-ink">{ready}</p>
-        <Actions className="mt-0">
+      <Card>
+        <CardContent className="flex-row flex-wrap items-center justify-between">
+        <p role="status" className="min-w-64 flex-1 font-medium text-foreground">{ready}</p>
+        <Buttons>
           {!locked && (
             <>
               <ActionButton variant="destructive" run={async () => {
                 if (!(await confirm({ title: `Xóa bản nháp ${nameOf(up)}?`, body: 'File gốc và các chỗ đã sửa sẽ mất, không khôi phục được.', action: 'Xóa bản nháp', danger: true }))) return
                 await api('DELETE', url)
-                notify('Đã xóa bản nháp.')
+                toast.success('Đã xóa bản nháp.')
                 await onClose()
               }}>Xóa bản nháp</ActionButton>
               <ActionButton disabled={running || must > 0} run={async () => {
@@ -193,7 +205,7 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
                 const body = `${left ? `Còn ${left} mục chưa xem. ` : ''}Bot sẽ dùng văn bản này cho mọi khách có lĩnh vực tương ứng${now.effective_from ? `, với câu hỏi áp dụng từ ${viDay(now.effective_from)}` : ''}.`
                 if (!(await confirm({ title: `Đưa ${nameOf(now)} vào sử dụng?`, body, action: 'Đưa vào sử dụng' }))) return
                 await api('POST', `${url}/publish`, { accept_open: left > 0 })
-                notify('Đã đưa vào sử dụng.')
+                toast.success('Đã đưa vào sử dụng.')
                 await onClose()
               }}>Đưa vào sử dụng</ActionButton>
             </>
@@ -202,14 +214,15 @@ function Detail({ up, index, onReopen, onClose }: Props & { up: LawUpload }) {
             <ActionButton variant="destructive" run={async () => {
               if (!(await confirm({ title: `Gỡ ${nameOf(up)} xuống?`, body: 'Bot thôi dùng văn bản này ngay. Bản nháp vẫn được giữ.', action: 'Gỡ xuống', danger: true }))) return
               await api('POST', `${url}/unpublish`)
-              notify('Đã gỡ xuống. Bản nháp vẫn còn.')
+              toast.success('Đã gỡ xuống. Bản nháp vẫn còn.')
               void refreshLaws()
               await onReopen()
             }}>Gỡ xuống</ActionButton>
           )}
-        </Actions>
+        </Buttons>
+        </CardContent>
       </Card>
-    </>
+    </Page>
   )
 }
 
@@ -221,46 +234,70 @@ function MetaForm({ form, index, locked, onChange, onSave }: { form: Form; index
   })
   return (
     <Card>
-      <CardTitle>1. Thông tin văn bản</CardTitle>
-      <Hint className="mb-2.5">Máy điền sẵn từ file. Hãy kiểm tra lại, nhất là ngày hiệu lực.</Hint>
-      <form onSubmit={submit}>
-        <div className="grid gap-3.5 tab:grid-cols-2 tab:gap-4">
-          <Field label="Tên văn bản">{(p) => <Input {...p} {...bind('title')} maxLength={300} placeholder="Bộ luật Lao động 2019" />}</Field>
-          <Field label="Số hiệu">{(p) => <Input {...p} {...bind('doc_number')} maxLength={50} placeholder="45/2019/QH14" />}</Field>
-          <Field label="Loại">{(p) => <NativeSelect {...p} {...bind('doc_type')}>{index.doc_types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</NativeSelect>}</Field>
-          <Field label="Có hiệu lực từ ngày">{(p) => <Input {...p} {...bind('effective_from')} type="date" />}</Field>
-          <Field label="Nguồn chữ">
-            {(p) => (
-              <NativeSelect {...p} {...bind('source_quality')}>
-                <option value="official_text">Bản Word hoặc PDF có chữ</option><option value="ocr_unverified">Bản quét đã nhận dạng chữ</option>
-              </NativeSelect>
-            )}
-          </Field>
-          <Field label="Địa chỉ nguồn (không bắt buộc)">{(p) => <Input {...p} {...bind('source_url')} type="url" maxLength={500} placeholder="https://" />}</Field>
-        </div>
-        <fieldset disabled={locked} className="mt-[22px] border-t pt-3">
-          <legend className="pr-2 font-semibold text-ink">Lĩnh vực</legend>
-          <div className="flex flex-wrap gap-x-[26px]">
-            {index.fields.map((f) => (
-              <label key={f.code} className="flex min-h-12 items-center gap-3 font-medium text-ink">
-                <Checkbox checked={form.fields.includes(f.code)}
-                  onChange={(e) => onChange({ ...form, fields: e.target.checked ? [...form.fields, f.code] : form.fields.filter((c) => c !== f.code) })} />
-                {f.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {!locked && <Button type="submit" variant="outline" disabled={busy} className="mt-[18px]">Lưu thông tin</Button>}
-      </form>
+      <CardHeader>
+        <CardTitle><h2>1. Thông tin văn bản</h2></CardTitle>
+        <CardDescription>Máy điền sẵn từ file. Hãy kiểm tra lại, nhất là ngày hiệu lực.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit}>
+          <FieldGroup>
+            <div className="grid gap-6 md:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="law-title-input">Tên văn bản</FieldLabel>
+                <Input id="law-title-input" {...bind('title')} maxLength={300} placeholder="Bộ luật Lao động 2019" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="law-number">Số hiệu</FieldLabel>
+                <Input id="law-number" {...bind('doc_number')} maxLength={50} placeholder="45/2019/QH14" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="law-type">Loại</FieldLabel>
+                <NativeSelect id="law-type" {...bind('doc_type')}>{index.doc_types.map((t) => <NativeSelectOption key={t.code} value={t.code}>{t.name}</NativeSelectOption>)}</NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="law-from">Có hiệu lực từ ngày</FieldLabel>
+                <Input id="law-from" {...bind('effective_from')} type="date" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="law-quality">Nguồn chữ</FieldLabel>
+                <NativeSelect id="law-quality" {...bind('source_quality')}>
+                  <NativeSelectOption value="official_text">Bản Word hoặc PDF có chữ</NativeSelectOption><NativeSelectOption value="ocr_unverified">Bản quét đã nhận dạng chữ</NativeSelectOption>
+                </NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="law-source">Địa chỉ nguồn (không bắt buộc)</FieldLabel>
+                <Input id="law-source" {...bind('source_url')} type="url" maxLength={500} placeholder="https://" />
+              </Field>
+            </div>
+            <FieldSet>
+              <FieldLegend variant="label">Lĩnh vực</FieldLegend>
+              <FieldGroup data-slot="checkbox-group" className="flex-row flex-wrap gap-x-6">
+                {index.fields.map((f) => (
+                  <Field key={f.code} orientation="horizontal" className="w-auto" data-disabled={locked}>
+                    <Checkbox id={`law-field-${f.code}`} disabled={locked} checked={form.fields.includes(f.code)}
+                      onCheckedChange={(on) => onChange({ ...form, fields: on ? [...form.fields, f.code] : form.fields.filter((c) => c !== f.code) })} />
+                    <FieldLabel htmlFor={`law-field-${f.code}`}>{f.name}</FieldLabel>
+                  </Field>
+                ))}
+              </FieldGroup>
+            </FieldSet>
+            {!locked && <Button type="submit" variant="outline" disabled={busy} className="self-start">Lưu thông tin</Button>}
+          </FieldGroup>
+        </form>
+      </CardContent>
     </Card>
   )
 }
 
+const Buttons = (props: React.ComponentProps<'div'>) => <div className="flex flex-wrap gap-2" {...props} />
+const Title = (props: React.ComponentProps<'h2'>) => <h2 className="text-2xl wrap-anywhere" {...props} />
+const Note = (props: React.ComponentProps<'p'>) => <p className="text-muted-foreground" {...props} />
+
 type Change = (work: Promise<LawUpload>, done: string | ((d: LawUpload) => string)) => Promise<void>
 
-function DismissButton({ f, change, variant }: { f: Finding; change: Change; variant: 'link' | 'outline' }) {
+function DismissButton({ f, change, small }: { f: Finding; change: Change; small?: boolean }) {
   return (
-    <ActionButton variant={variant} label={`Bỏ qua ${f.quote || f.reason}`} run={async () => {
+    <ActionButton variant="outline" size={small ? 'sm' : 'default'} label={`Bỏ qua ${f.quote || f.reason}`} run={async () => {
       if (f.level === 'must' && !(await confirm({ title: 'Bỏ qua mục bắt buộc này?', body: `${f.reason}\n\nBạn đã đối chiếu bản gốc và chắc chắn không phải lỗi?`, action: 'Bỏ qua', danger: true }))) return
       await change(api('POST', `/laws/findings/${f.id}/dismiss`), 'Đã bỏ qua mục này.')
     }}>Bỏ qua</ActionButton>
@@ -275,37 +312,37 @@ function Panel(props: PanelProps) {
   const f = up.findings.find((x) => `f${x.id}` === selected)
   const i = selected.startsWith('a') ? Number(selected.slice(1)) : f ? positionOf(up.articles, f) : -1
   const article = up.articles[i]
-  if (!f && !article) return <p className="m-auto text-muted-foreground">Không còn mục nào. Chọn một Điều ở trên nếu muốn đọc lại.</p>
+  if (!f && !article) return <EmptyNote>Không còn mục nào. Chọn một Điều ở trên nếu muốn đọc lại.</EmptyNote>
   const near = f?.kind === 'structure' ? nearby(up.articles, f.reason) : []
   return (
     <>
       {f && (
         <>
           <div className="flex gap-2">
-            <Badge variant={f.level === 'must' ? 'bad' : 'warn'}>{f.level === 'must' ? 'Bắt buộc xử lý' : 'Nên xem'}</Badge>
-            <Badge>{f.source === 'ai' ? 'AI đánh dấu' : 'Máy kiểm tra'}</Badge>
+            <StatusBadge tone={f.level === 'must' ? 'bad' : 'warn'}>{f.level === 'must' ? 'Bắt buộc xử lý' : 'Nên xem'}</StatusBadge>
+            <StatusBadge>{f.source === 'ai' ? 'AI đánh dấu' : 'Máy kiểm tra'}</StatusBadge>
           </div>
-          <DetailTitle>{findingTitle(f)}</DetailTitle>
-          <p className="mt-3">{f.reason}</p>
+          <Title>{findingTitle(f)}</Title>
+          <p>{f.reason}</p>
           {f.suggestion && <Facts rows={[['Đang là', f.quote], ['Đề xuất', f.suggestion]]} />}
-          {f.suggestion && !f.can_accept && <Hint className="mt-3">Đề xuất này đổi con số, nên bạn cần đối chiếu bản gốc và sửa tay.</Hint>}
+          {f.suggestion && !f.can_accept && <Note>Đề xuất này đổi con số, nên bạn cần đối chiếu bản gốc và sửa tay.</Note>}
         </>
       )}
       {article && (
         <>
-          {!f && <DetailTitle>Điều {article.article}</DetailTitle>}
-          {article.path.length > 0 && <Hint className="mt-3">{article.path.join(', ')}</Hint>}
+          {!f && <Title>Điều {article.article}</Title>}
+          {article.path.length > 0 && <Note>{article.path.join(', ')}</Note>}
           <ArticleText text={article.text} quote={f?.quote} />
         </>
       )}
-      {near.length > 0 && !locked && <Hint className="mt-3">Điều bị thiếu thường nằm lẫn trong Điều ngay trước. Mở Điều đó, bấm Sửa tay rồi tách ra, hoặc chép phần thiếu từ bản gốc.</Hint>}
+      {near.length > 0 && !locked && <Note>Điều bị thiếu thường nằm lẫn trong Điều ngay trước. Mở Điều đó, bấm Sửa tay rồi tách ra, hoặc chép phần thiếu từ bản gốc.</Note>}
       {!locked && (
-        <Actions>
+        <Buttons>
           {f?.can_accept && <ActionButton run={() => change(api('POST', `/laws/findings/${f.id}/accept`), 'Đã sửa theo đề xuất.')}>Nhận đề xuất</ActionButton>}
           {near.slice(0, 2).map((at) => <Button key={at} variant="outline" onClick={() => onPick(`a${at}`)}>Mở Điều {up.articles[at].article}</Button>)}
           {article && <Button variant={f?.can_accept ? 'outline' : 'default'} onClick={() => onEdit(i)}>Sửa tay</Button>}
-          {f && <DismissButton f={f} change={change} variant="outline" />}
-        </Actions>
+          {f && <DismissButton f={f} change={change} />}
+        </Buttons>
       )}
     </>
   )
@@ -319,39 +356,39 @@ function ArticleText({ text, quote }: { text: string; quote?: string }) {
     if (box.current && spot.current) box.current.scrollTop = Math.max(0, spot.current.offsetTop - 60)
   }, [text, quote])
   return (
-    <div ref={box} tabIndex={0} role="region" aria-label="Nội dung Điều" className="relative mt-4 max-h-[380px] overflow-auto rounded-[10px] border px-[18px] py-4 font-head text-base leading-[1.7] wrap-anywhere whitespace-pre-wrap text-ink">
-      {at < 0 ? text : <>{text.slice(0, at)}<span ref={spot} className="bg-warnbg px-0.5 py-px shadow-[0_2px_0_var(--warn)]">{quote}</span>{text.slice(at + quote!.length)}</>}
+    <div ref={box} tabIndex={0} role="region" aria-label="Nội dung Điều" className="relative max-h-96 overflow-auto rounded-lg border p-4 font-head text-base leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground">
+      {at < 0 ? text : <>{text.slice(0, at)}<span ref={spot} className="border-b-2 border-warn bg-warnbg">{quote}</span>{text.slice(at + quote!.length)}</>}
     </div>
   )
 }
 
 function SafeMarks({ up, locked, change }: PanelProps) {
   const list = up.findings.filter((f) => f.level === 'safe')
-  const cell = 'py-1.5 wrap-anywhere whitespace-normal'
+  const cell = 'wrap-anywhere whitespace-normal'
   return (
     <>
-      <DetailTitle>Các chỗ chỉ sửa dấu</DetailTitle>
-      <Hint className="mt-3">AI đề xuất, máy đã kiểm tra là chỉ khác dấu tiếng Việt. Chỗ nào không đúng thì bỏ qua trước khi nhận tất cả.</Hint>
-      <div tabIndex={0} role="region" aria-label="Danh sách sửa dấu" className="mt-4 max-h-[440px] overflow-auto">
+      <Title>Các chỗ chỉ sửa dấu</Title>
+      <Note>AI đề xuất, máy đã kiểm tra là chỉ khác dấu tiếng Việt. Chỗ nào không đúng thì bỏ qua trước khi nhận tất cả.</Note>
+      <div tabIndex={0} role="region" aria-label="Danh sách sửa dấu" className="max-h-[440px] overflow-auto">
         <Table>
-          <thead><tr><TableHead>Điều</TableHead><TableHead>Đang là</TableHead><TableHead>Sửa thành</TableHead><TableHead><span className="sr">Thao tác</span></TableHead></tr></thead>
-          <tbody>
+          <TableHeader><TableRow><TableHead>Điều</TableHead><TableHead>Đang là</TableHead><TableHead>Sửa thành</TableHead><TableHead><span className="sr-only">Thao tác</span></TableHead></TableRow></TableHeader>
+          <TableBody>
             {list.map((f) => (
-              <tr key={f.id}>
+              <TableRow key={f.id}>
                 <TableCell className={cell}>{f.article}</TableCell><TableCell className={cell}>{f.quote}</TableCell><TableCell className={cell}><b>{f.suggestion}</b></TableCell>
-                <TableCell className={`${cell} ${numeric}`}>{!locked && <DismissButton f={f} change={change} variant="link" />}</TableCell>
-              </tr>
+                <TableCell className="text-right">{!locked && <DismissButton f={f} change={change} small />}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
+          </TableBody>
         </Table>
       </div>
       {!locked && (
-        <Actions>
+        <Buttons>
           <ActionButton run={() => change(api<LawUpload & { accepted: number }>('POST', `/laws/uploads/${up.id}/accept-safe`), (d) => {
             const { accepted } = d as LawUpload & { accepted: number }
             return `Đã sửa dấu ${accepted} chỗ.${accepted < list.length ? ' Các chỗ còn lại cần sửa tay.' : ''}`
           })}>Nhận cả {list.length} chỗ</ActionButton>
-        </Actions>
+        </Buttons>
       )}
     </>
   )
@@ -370,13 +407,15 @@ function Editor({ up, at, quote, change, onCancel, onDeleted }: { up: LawUpload;
   }, [])
   return (
     <>
-      <DetailTitle>Sửa Điều {article}</DetailTitle>
-      <Label htmlFor="law-edit" className="mt-[18px]">Nội dung</Label>
-      <Textarea ref={box} id="law-edit" rows={16} aria-describedby="law-edit-hint" value={text} onChange={(e) => setText(e.target.value)} className="min-h-[360px] font-head leading-[1.7] nav:text-base" />
-      <Hint id="law-edit-hint">Dòng đầu là “Điều {article}. Tiêu đề”. Muốn tách thành hai Điều, xuống dòng rồi viết “Điều N. Tiêu đề”.</Hint>
-      <Actions>
+      <Title>Sửa Điều {article}</Title>
+      <Field>
+        <FieldLabel htmlFor="law-edit">Nội dung</FieldLabel>
+        <Textarea ref={box} id="law-edit" aria-describedby="law-edit-hint" value={text} onChange={(e) => setText(e.target.value)} className="max-h-[60vh] min-h-80 font-head leading-relaxed md:text-base" />
+        <FieldDescription id="law-edit-hint">Dòng đầu là “Điều {article}. Tiêu đề”. Muốn tách thành hai Điều, xuống dòng rồi viết “Điều N. Tiêu đề”.</FieldDescription>
+      </Field>
+      <Buttons>
         <ActionButton run={() => {
-          if (!text.trim()) return notify('Nội dung đang trống. Muốn bỏ hẳn Điều này thì bấm Xóa Điều.', true)
+          if (!text.trim()) return toast.error('Nội dung đang trống. Muốn bỏ hẳn Điều này thì bấm Xóa Điều.')
           return change(api('PUT', url, { article, text }), `Đã lưu Điều ${article}.`)
         }}>Lưu nội dung</ActionButton>
         <Button variant="outline" onClick={onCancel}>Không sửa nữa</Button>
@@ -385,7 +424,7 @@ function Editor({ up, at, quote, change, onCancel, onDeleted }: { up: LawUpload;
           await change(api('PUT', url, { article, text: '' }), `Đã xóa Điều ${article} khỏi bản nháp.`)
           onDeleted()
         }}>Xóa Điều</ActionButton>
-      </Actions>
+      </Buttons>
     </>
   )
 }

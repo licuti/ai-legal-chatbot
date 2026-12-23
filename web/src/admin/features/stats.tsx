@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Empty } from '@/components/common'
-import { Card, CardTitle } from '@/components/ui/card'
-import { numeric, Table, TableCell, TableHead } from '@/components/ui/table'
+import { EmptyNote, Page } from '@/components/common'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UsageChart, UsageHeader, UsageTiles } from '@/components/usage'
 import { overviewQuery } from '@/admin/lib/api'
 import { count, percent, seconds } from '@/lib/format'
@@ -13,12 +13,14 @@ export function StatsView() {
   const [days, setDays] = useState(30)
   const data = useQuery(overviewQuery(days)).data
   return (
-    <>
+    <Page>
       <UsageHeader title="Thống kê" days={days} onDays={setDays} />
       {data && <Stats key={days} data={data} days={days} />}
-    </>
+    </Page>
   )
 }
+
+const numeric = 'text-right tabular-nums'
 
 function Stats({ data, days }: { data: Overview; days: number }) {
   const period = periods(data.rows, days)
@@ -26,28 +28,28 @@ function Stats({ data, days }: { data: Overview; days: number }) {
     <>
       <UsageTiles {...period} />
       <Card>
-        <CardTitle>Lượt hỏi của mọi khách</CardTitle>
-        {period.now.sums.total ? (
-          <UsageChart {...period} />
-        ) : <Empty>Chưa có lượt hỏi nào trong khoảng này.</Empty>}
+        <CardHeader><CardTitle><h2>Lượt hỏi của mọi khách</h2></CardTitle></CardHeader>
+        <CardContent>{period.now.sums.total ? <UsageChart {...period} /> : <EmptyNote>Chưa có lượt hỏi nào trong khoảng này.</EmptyNote>}</CardContent>
       </Card>
       <Card>
-        <CardTitle>Khách hỏi nhiều nhất</CardTitle>
-        <div className="overflow-x-auto">
+        <CardHeader><CardTitle><h2>Khách hỏi nhiều nhất</h2></CardTitle></CardHeader>
+        <CardContent>
           <Table>
-            <thead><tr><TableHead>Khách hàng</TableHead><TableHead className={numeric}>Lượt hỏi</TableHead><TableHead className={numeric}>Có căn cứ</TableHead><TableHead className={numeric}>Thời gian TB</TableHead></tr></thead>
-            <tbody>
+            <TableHeader>
+              <TableRow><TableHead>Khách hàng</TableHead><TableHead className={numeric}>Lượt hỏi</TableHead><TableHead className={numeric}>Có căn cứ</TableHead><TableHead className={numeric}>Thời gian TB</TableHead></TableRow>
+            </TableHeader>
+            <TableBody>
               {data.top.map((r, i) => (
-                <tr key={i}>
-                  <TableCell className="max-tab:min-w-[130px] max-tab:whitespace-normal"><b>{r.name}</b></TableCell>
+                <TableRow key={i}>
+                  <TableCell className="min-w-32 font-medium whitespace-normal text-foreground">{r.name}</TableCell>
                   <TableCell className={numeric}>{count(r.n)}</TableCell>
                   <TableCell className={numeric}>{percent(r.answered, r.n)}</TableCell>
                   <TableCell className={numeric}>{seconds(r.avg_ms)}</TableCell>
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
+            </TableBody>
           </Table>
-        </div>
+        </CardContent>
       </Card>
     </>
   )

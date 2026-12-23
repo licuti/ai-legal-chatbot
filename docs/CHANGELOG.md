@@ -10,6 +10,11 @@
 - Mỗi mục có địa chỉ riêng, ví dụ `/admin/thong-ke`, `/dashboard/khoa-api`. Liên kết cũ có dấu `#` tự chuyển sang địa chỉ mới.
 - API không đổi, không có migration.
 
+### Dùng thành phần shadcn/ui cho trang quản trị và trang đối tác
+- Menu bên, bảng, biểu mẫu, biểu đồ, thông báo, hộp xác nhận, thẻ, nhãn dùng thành phần gốc của shadcn/ui, thay cho phần tự viết. Chức năng không đổi.
+- Trên điện thoại, menu mở bằng nút ở góc trên thay cho hàng mục cuộn ngang. Trên máy tính có thể thu menu lại.
+- API không đổi, không có migration.
+
 ### Nhà cung cấp AI
 - `/admin` có mục Nhà cung cấp AI: thêm cấu hình (Anthropic, OpenAI, Google hoặc dịch vụ tương thích OpenAI), kiểm tra kết nối, chạy 13 câu hỏi luật mẫu, đạt mới áp dụng được; quay lại cấu hình trước, nhà cung cấp dự phòng, chi phí và giới hạn mỗi tháng (ADR 0013, migration 0007).
 - Khóa API được mã hóa bằng khóa suy ra từ `APP_SECRET_KEY`. Cần cài thêm `cryptography`.

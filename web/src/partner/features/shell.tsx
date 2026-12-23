@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { CreditCardIcon, HouseIcon, KeyRoundIcon, MessageCircleIcon, MessageSquareTextIcon } from 'lucide-react'
 import { AppShell, usePathView } from '@/components/app-shell'
 import { billingQuery, tenantQuery } from '../lib/api'
 import { AnswersView } from './answers'
@@ -9,11 +10,11 @@ import { OverviewView } from './overview'
 import { WidgetView } from './widget'
 
 const VIEWS = [
-  { id: 'tong-quan', name: 'Tổng quan', icon: 'home' },
-  { id: 'widget', name: 'Khung chat', icon: 'tune' },
-  { id: 'cau-tra-loi', name: 'Câu trả lời', icon: 'list' },
-  { id: 'khoa-api', name: 'Khóa và API', icon: 'key' },
-  { id: 'thanh-toan', name: 'Gói và hóa đơn', icon: 'card' },
+  { id: 'tong-quan', name: 'Tổng quan', icon: HouseIcon },
+  { id: 'widget', name: 'Khung chat', icon: MessageCircleIcon },
+  { id: 'cau-tra-loi', name: 'Câu trả lời', icon: MessageSquareTextIcon },
+  { id: 'khoa-api', name: 'Khóa và API', icon: KeyRoundIcon },
+  { id: 'thanh-toan', name: 'Gói và hóa đơn', icon: CreditCardIcon },
 ] as const
 type ViewId = (typeof VIEWS)[number]['id']
 

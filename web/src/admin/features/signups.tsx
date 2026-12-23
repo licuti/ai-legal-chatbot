@@ -1,12 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
-import { PageHeader } from '@/components/common'
-import { Badge } from '@/components/ui/badge'
+import { InboxIcon, KeyRoundIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { EmptyNote, Page, PageHeader } from '@/components/common'
+import { StatusBadge } from '@/components/status-badge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardTitle } from '@/components/ui/card'
-import { Hint, Label, Textarea } from '@/components/ui/form'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { signupsQuery } from '@/admin/lib/api'
-import { notify } from '@/lib/notify'
 import type { Issued } from '@/admin/lib/session'
 
 /** Mở qua đường hầm SSH thì địa chỉ là localhost, không gửi cho khách được. */
@@ -24,27 +28,36 @@ export function SignupsView({ issued, onHide }: { issued: Issued | null; onHide:
   const waiting = signups.filter((s) => s.status === 'pending').length
   const done = signups.filter((s) => s.status !== 'pending')
   return (
-    <>
+    <Page>
       <PageHeader title="Đăng ký" note="Đăng ký mới từ trang giới thiệu. Duyệt thì hệ thống tạo tài khoản và khóa." />
       {issued && <IssuedKey key={issued.text} issued={issued} onHide={onHide} />}
       {waiting > 0 && (
-        <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-warnbg px-5 py-4 text-[#5b3300]">
-          <b>{waiting} đăng ký đang chờ duyệt.</b><a href="/admin/viec">Xem và duyệt</a>
-        </p>
+        <Alert role="status" className="border-warn/30 bg-warnbg">
+          <InboxIcon />
+          <AlertTitle>{waiting} đăng ký đang chờ duyệt.</AlertTitle>
+          <AlertDescription><a href="/admin/viec">Xem và duyệt</a></AlertDescription>
+        </Alert>
       )}
       <Card>
-        <CardTitle>Đã xử lý</CardTitle>
-        <ul>
-          {done.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 border-b py-[11px] wrap-anywhere">
-              <span>{s.org_name}, {s.email}</span>
-              <Badge variant={s.status === 'approved' ? 'ok' : 'default'}>{s.status === 'approved' ? 'Đã duyệt' : 'Đã từ chối'}</Badge>
-            </li>
-          ))}
-          {!done.length && <li className="py-[11px] text-sm text-muted-foreground">Chưa xử lý đăng ký nào.</li>}
-        </ul>
+        <CardHeader><CardTitle><h2>Đã xử lý</h2></CardTitle></CardHeader>
+        <CardContent>
+          {done.length ? (
+            <Table>
+              <TableHeader><TableRow><TableHead>Tổ chức</TableHead><TableHead className="max-md:hidden">Email</TableHead><TableHead className="text-right">Kết quả</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {done.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium wrap-anywhere whitespace-normal text-foreground">{s.org_name}<div className="font-normal text-muted-foreground md:hidden">{s.email}</div></TableCell>
+                    <TableCell className="max-md:hidden">{s.email}</TableCell>
+                    <TableCell className="text-right"><StatusBadge tone={s.status === 'approved' ? 'ok' : 'default'}>{s.status === 'approved' ? 'Đã duyệt' : 'Đã từ chối'}</StatusBadge></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : <EmptyNote>Chưa xử lý đăng ký nào.</EmptyNote>}
+        </CardContent>
       </Card>
-    </>
+    </Page>
   )
 }
 
@@ -54,26 +67,32 @@ function IssuedKey({ issued, onHide }: { issued: Issued; onHide: () => void }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(box.current!.value)
-      notify('Đã sao chép nội dung.')
+      toast.success('Đã sao chép nội dung.')
     } catch {
       box.current!.focus()
       box.current!.select()
-      notify('Trình duyệt chặn sao chép. Nhấn Ctrl+C để chép phần đã chọn.', true)
+      toast.error('Trình duyệt chặn sao chép. Nhấn Ctrl+C để chép phần đã chọn.')
     }
   }
   return (
-    <Card id="issued" tabIndex={-1}>
-      <CardTitle>{issued.title}</CardTitle>
-      <div className="rounded-[10px] border border-[#e2c838] bg-[#fffbe6] px-[18px] py-4">
-        <p><strong>Gửi nội dung này cho khách ngay, khóa chỉ hiện một lần.</strong> Hệ thống chưa tự gửi email.</p>
-        <Label htmlFor="issued-text" className="mt-3.5">{issued.email ? `Gửi tới ${issued.email}` : 'Nội dung gửi khách'}</Label>
-        <Textarea ref={box} id="issued-text" rows={12} spellCheck={false} defaultValue={issued.text} aria-describedby={unfilled ? 'issued-hint' : undefined} className="font-mono text-[13.5px] leading-[1.6] nav:text-[13.5px]" />
-        {unfilled && <Hint id="issued-hint">Thay [ĐIỀN ĐỊA CHỈ TRANG] bằng địa chỉ thật của hệ thống trước khi gửi.</Hint>}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button onClick={copy}>Sao chép nội dung</Button>
-          <Button variant="outline" onClick={onHide}>Đã gửi, ẩn khóa</Button>
-        </div>
-      </div>
+    <Card id="issued" tabIndex={-1} className="ring-2 ring-warn/50">
+      <CardHeader><CardTitle><h2>{issued.title}</h2></CardTitle></CardHeader>
+      <CardContent className="gap-6">
+        <Alert className="border-warn/30 bg-warnbg">
+          <KeyRoundIcon />
+          <AlertTitle>Gửi nội dung này cho khách ngay, khóa chỉ hiện một lần.</AlertTitle>
+          <AlertDescription>Hệ thống chưa tự gửi email.</AlertDescription>
+        </Alert>
+        <Field>
+          <FieldLabel htmlFor="issued-text">{issued.email ? `Gửi tới ${issued.email}` : 'Nội dung gửi khách'}</FieldLabel>
+          <Textarea ref={box} id="issued-text" spellCheck={false} defaultValue={issued.text} aria-describedby={unfilled ? 'issued-hint' : undefined} className="font-mono" />
+          {unfilled && <FieldDescription id="issued-hint">Thay [ĐIỀN ĐỊA CHỈ TRANG] bằng địa chỉ thật của hệ thống trước khi gửi.</FieldDescription>}
+        </Field>
+      </CardContent>
+      <CardFooter className="flex-wrap gap-2">
+        <Button onClick={copy}>Sao chép nội dung</Button>
+        <Button variant="outline" onClick={onHide}>Đã gửi, ẩn khóa</Button>
+      </CardFooter>
     </Card>
   )
 }

@@ -1,5 +1,5 @@
 import { QueryCache, QueryClient } from '@tanstack/react-query'
-import { notify } from './notify'
+import { toast } from 'sonner'
 
 export class ApiError extends Error {
   code?: string
@@ -42,7 +42,7 @@ export async function request<T>(method: Method, url: string, { headers, body, s
 /** Báo lỗi cho người dùng. */
 export function report(e: unknown) {
   if (e instanceof ApiError && e.signedOut) return
-  notify(e instanceof Error ? e.message : String(e), true)
+  toast.error(e instanceof Error ? e.message : String(e))
 }
 
 export const queryClient = new QueryClient({

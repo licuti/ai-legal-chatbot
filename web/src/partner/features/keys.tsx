@@ -1,13 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ActionButton, PageHeader, useSubmit } from '@/components/common'
+import { KeyRoundIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { ActionButton, Page, PageHeader, useSubmit } from '@/components/common'
+import { StatusBadge } from '@/components/status-badge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardTitle } from '@/components/ui/card'
-import { Field, Input, NativeSelect } from '@/components/ui/form'
-import { Table, TableCell, TableHead } from '@/components/ui/table'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { confirm } from '@/lib/confirm'
 import { dateTime } from '@/lib/format'
-import { confirm, notify } from '@/lib/notify'
-import { cn } from '@/lib/utils'
 import { api, keysQuery, refresh } from '../lib/api'
 import { copy } from '../lib/copy'
 import type { ApiKey } from '../lib/types'
@@ -16,58 +21,64 @@ export function KeysView({ onPublicKey }: { onPublicKey: (key: string) => void }
   const keys = useQuery(keysQuery).data
   const [created, setCreated] = useState('')
   return (
-    <>
+    <Page>
       <PageHeader title="Khóa và API" note="Khóa công khai để gắn khung chat, khóa bí mật để gọi API từ máy chủ của bạn." />
+      {created && (
+        <Alert className="border-warn/30 bg-warnbg">
+          <KeyRoundIcon />
+          <AlertTitle>Lưu khóa này ngay, nó chỉ hiện một lần.</AlertTitle>
+          <AlertDescription className="grid justify-items-start gap-3 text-foreground">
+            <code className="font-mono break-all">{created}</code>
+            <Button variant="outline" size="sm" onClick={() => copy(created, 'Đã sao chép khóa.')}>Sao chép khóa</Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
-        <CardTitle>Khóa API</CardTitle>
-        <div role="status">
-          {created && (
-            <div className="mb-[18px] rounded-[10px] border border-[#e2c838] bg-[#fffbe6] px-[18px] py-4">
-              <p><strong>Lưu khóa này ngay, nó chỉ hiện một lần.</strong></p>
-              <code className="my-2 block font-mono break-all">{created}</code>
-              <Button variant="outline" onClick={() => copy(created, 'Đã sao chép khóa.')}>Sao chép khóa</Button>
-            </div>
-          )}
-        </div>
-        <div className="overflow-x-auto">
-          <Table className="max-tab:block">
-            <thead className="max-tab:hidden">
-              <tr><TableHead>Khóa</TableHead><TableHead>Loại</TableHead><TableHead>Nhãn</TableHead><TableHead>Dùng gần nhất</TableHead><TableHead><span className="sr">Thao tác</span></TableHead></tr>
-            </thead>
-            <tbody className="max-tab:block">{keys?.map((k) => <KeyRow key={k.id} k={k} />)}</tbody>
+        <CardHeader><CardTitle><h2>Khóa API</h2></CardTitle></CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Khóa</TableHead><TableHead>Loại</TableHead><TableHead className="max-md:hidden">Nhãn</TableHead><TableHead className="max-md:hidden">Dùng gần nhất</TableHead>
+                <TableHead><span className="sr-only">Thao tác</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>{keys?.map((k) => <KeyRow key={k.id} k={k} />)}</TableBody>
           </Table>
-        </div>
+        </CardContent>
       </Card>
       <NewKey onCreated={(kind, key) => {
         setCreated(key)
         window.scrollTo(0, 0)
         if (kind === 'pk') onPublicKey(key)
       }} />
-    </>
+    </Page>
   )
 }
 
-// Trên điện thoại mỗi khóa là một khối, nút thu hồi nằm bên phải.
-const cell = 'max-tab:col-start-1 max-tab:border-0 max-tab:p-0 max-tab:whitespace-normal'
-
 function KeyRow({ k }: { k: ApiKey }) {
+  const used = k.last_used_at ? dateTime(k.last_used_at) : 'Chưa dùng'
   return (
-    <tr className="max-tab:grid max-tab:grid-cols-[minmax(0,1fr)_auto] max-tab:gap-x-3 max-tab:border-t max-tab:py-3">
-      <TableCell className={cell}><code className="font-mono">{k.prefix}…</code></TableCell>
-      <TableCell className={cell}>{k.kind === 'pk' ? 'Công khai' : 'Bí mật'}</TableCell>
-      <TableCell className={cell}>{k.label}</TableCell>
-      <TableCell className={cell}><span className="text-muted-foreground tab:hidden">Dùng gần nhất: </span>{k.last_used_at ? dateTime(k.last_used_at) : 'Chưa dùng'}</TableCell>
-      <TableCell className={cn(cell, 'max-tab:col-start-2 max-tab:row-span-4 max-tab:row-start-1 max-tab:self-center')}>
-        {k.revoked_at ? 'Đã thu hồi' : k.current ? 'Khóa đang dùng' : (
-          <ActionButton variant="destructive" label={`Thu hồi khóa ${k.prefix}`} run={async () => {
+    <TableRow>
+      <TableCell className="whitespace-normal">
+        <code className="font-mono font-medium break-all text-foreground">{k.prefix}…</code>
+        {/* Điện thoại không đủ chỗ cho hai cột nhãn và lần dùng, nên ghi dưới tên khóa. */}
+        <div className="text-muted-foreground md:hidden">{[k.label, used].filter(Boolean).join(', ')}</div>
+      </TableCell>
+      <TableCell>{k.kind === 'pk' ? 'Công khai' : 'Bí mật'}</TableCell>
+      <TableCell className="max-md:hidden">{k.label}</TableCell>
+      <TableCell className="max-md:hidden">{used}</TableCell>
+      <TableCell className="text-right">
+        {k.revoked_at ? <StatusBadge>Đã thu hồi</StatusBadge> : k.current ? <StatusBadge tone="ok">Đang dùng</StatusBadge> : (
+          <ActionButton variant="destructive" size="sm" label={`Thu hồi khóa ${k.prefix}`} run={async () => {
             if (!(await confirm({ title: `Thu hồi khóa ${k.prefix}…?`, body: 'Hệ thống đang dùng khóa này sẽ ngừng hoạt động.', action: 'Thu hồi khóa', danger: true }))) return
             await api('DELETE', `/keys/${encodeURIComponent(k.id)}`)
-            notify('Đã thu hồi khóa.')
+            toast.success('Đã thu hồi khóa.')
             await refresh('keys')
           }}>Thu hồi</ActionButton>
         )}
       </TableCell>
-    </tr>
+    </TableRow>
   )
 }
 
@@ -82,20 +93,25 @@ function NewKey({ onCreated }: { onCreated: (kind: ApiKey['kind'], key: string) 
   })
   return (
     <Card>
-      <CardTitle>Tạo khóa mới</CardTitle>
-      <form onSubmit={submit} className="grid gap-[18px]">
-        <Field label="Loại khóa">
-          {(p) => (
-            <NativeSelect {...p} value={kind} onChange={(e) => setKind(e.target.value as ApiKey['kind'])}>
-              <option value="pk">Công khai (pk), gắn vào trang web</option><option value="sk">Bí mật (sk), chỉ dùng ở máy chủ của bạn</option>
-            </NativeSelect>
-          )}
-        </Field>
-        <Field label="Nhãn (tùy chọn)">
-          {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ: Trang chủ" maxLength={100} />}
-        </Field>
-        <Button type="submit" disabled={busy} className="justify-self-start">Tạo khóa</Button>
-      </form>
+      <CardHeader><CardTitle><h2>Tạo khóa mới</h2></CardTitle></CardHeader>
+      <CardContent>
+        <form onSubmit={submit}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="key-kind">Loại khóa</FieldLabel>
+              <NativeSelect id="key-kind" value={kind} onChange={(e) => setKind(e.target.value as ApiKey['kind'])}>
+                <NativeSelectOption value="pk">Công khai (pk), gắn vào trang web</NativeSelectOption>
+                <NativeSelectOption value="sk">Bí mật (sk), chỉ dùng ở máy chủ của bạn</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="key-label">Nhãn (tùy chọn)</FieldLabel>
+              <Input id="key-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ví dụ: Trang chủ" maxLength={100} />
+            </Field>
+            <Button type="submit" disabled={busy} className="self-start">Tạo khóa</Button>
+          </FieldGroup>
+        </form>
+      </CardContent>
     </Card>
   )
 }

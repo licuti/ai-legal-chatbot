@@ -58,7 +58,7 @@ it('chỉ nhận khóa bí mật khi đăng nhập, rồi gửi đúng khóa đ�
   const input = screen.getByLabelText('Khóa bí mật')
   await user.type(input, 'pk_live_x')
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }))
-  expect(screen.getByRole('status').textContent).toMatch(/Cần khóa bí mật/)
+  await screen.findByText(/^Cần khóa bí mật/)
   expect(fetch).not.toHaveBeenCalled()
   await user.clear(input)
   await user.type(input, `  ${KEY} `)
@@ -71,7 +71,7 @@ it('chỉ nhận khóa bí mật khi đăng nhập, rồi gửi đúng khóa đ�
 it('khóa sai thì báo rõ và không giữ khóa lại', async () => {
   replies['GET '] = { status: 401 }
   render(<App />)
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Khóa không hợp lệ hoặc đã bị thu hồi.'))
+  await screen.findByText('Khóa không hợp lệ hoặc đã bị thu hồi.')
   screen.getByLabelText('Khóa bí mật')
   expect(sessionStorage.getItem('legal_dash_sk')).toBeNull()
 })
@@ -84,7 +84,7 @@ it('khóa bị thu hồi giữa chừng thì về trang đăng nhập và xóa k
   await user.click(screen.getByRole('button', { name: 'Thêm trang web' }))
   await screen.findByLabelText('Khóa bí mật')
   expect(sessionStorage.getItem('legal_dash_sk')).toBeNull()
-  expect(screen.getByRole('status').textContent).toMatch(/đã bị thu hồi/)
+  await screen.findByText(/đã bị thu hồi/)
   expect(screen.queryByText('Công ty A')).toBeNull()
 })
 
@@ -100,10 +100,13 @@ it('lưu kênh liên hệ, bỏ dòng còn thiếu', async () => {
 it('không cho tắt hết lĩnh vực, không bật được lĩnh vực chưa mở', async () => {
   render(<App />)
   await go('Câu trả lời')
-  expect((screen.getByRole('checkbox', { name: /Đất đai/ }) as HTMLInputElement).disabled).toBe(true)
+  const locked = screen.getByRole('checkbox', { name: /Đất đai/ })
+  expect(locked.getAttribute('aria-disabled')).toBe('true')
+  await user.click(locked)
+  expect(locked.getAttribute('aria-checked')).toBe('false')
   await user.click(screen.getByRole('checkbox', { name: /Lao động/ }))
   await user.click(screen.getByRole('button', { name: 'Lưu lĩnh vực' }))
-  expect(screen.getByRole('status').textContent).toMatch(/ít nhất một lĩnh vực/)
+  await screen.findByText(/ít nhất một lĩnh vực/)
   expect(calls).toEqual([])
 })
 

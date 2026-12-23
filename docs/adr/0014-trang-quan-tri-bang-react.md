@@ -19,11 +19,13 @@ càng thêm càng dễ sai và khó dùng lại.
 4. **Base UI thay cho Radix** ở phần lõi của thành phần. CSP của hai trang chỉ cho phép CSS từ chính máy chủ, còn Radix
    chèn thẻ `<style>` lúc chạy. Không nới CSP để chiều thư viện.
 5. **Giữ giao diện Rõ Luật:** dùng lại `app/static/brand/brand.css`, không đặt bảng màu riêng.
+6. **Dùng thẳng thành phần gốc của shadcn/ui** (bổ sung 2026-12-23): menu bên, bảng, biểu mẫu, biểu đồ, thông báo, hộp xác nhận.
+   Chỉ tự viết khi thư viện không có; danh sách ở `web/README.md`. Cỡ chữ, khoảng cách theo mặc định của thư viện, màu và phông vẫn là Rõ Luật.
 
 ## Hệ quả
 
 - Người sửa giao diện cần Node.js 22.12 trở lên. Người chỉ sửa Python thì không.
-- Mỗi trang tải khoảng 120 đến 135 kB JavaScript đã nén, nhiều hơn bản cũ. Chấp nhận được vì chỉ người vận hành và
+- Mỗi trang tải khoảng 280 đến 290 kB JavaScript đã nén (120 đến 135 kB trước khi dùng biểu đồ và menu của thư viện), nhiều hơn bản cũ. Chấp nhận được vì chỉ người vận hành và
   đối tác dùng; khách hỏi luật chỉ tải khung chat.
 - Tệp dựng sẵn làm diff dài hơn; `.gitattributes` đánh dấu chúng là tệp sinh ra.
 - Hai nhánh cùng sửa `web/` sẽ xung đột ở tệp dựng sẵn: gộp mã nguồn trước rồi dựng lại, không gộp tay.

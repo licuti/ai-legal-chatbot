@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { notify } from '@/lib/notify'
-import { ActionButton, Icon } from './common'
+import { LogOutIcon, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { ActionButton } from './common'
 import { Logo } from './login-frame'
+import { Separator } from './ui/separator'
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
+  SidebarProvider, SidebarSeparator, SidebarTrigger, useSidebar,
+} from './ui/sidebar'
 
-export type View<T extends string = string> = { id: T; name: string; icon: string }
+export type View<T extends string = string> = { id: T; name: string; icon: LucideIcon }
 
 /**
  * Mục đang xem đi theo địa chỉ, ví dụ /admin/thong-ke. Địa chỉ lạ thì về mục đầu.
@@ -26,7 +32,7 @@ export function usePathView<T extends string>(base: string, views: readonly View
   useEffect(() => {
     const go = (id: T) => {
       if (id === shown.current) return
-      notify('')
+      toast.dismiss()
       show(id)
     }
     const onUrl = () => go(fromUrl())
@@ -51,7 +57,7 @@ export function usePathView<T extends string>(base: string, views: readonly View
   return { view, show }
 }
 
-type Props<T extends string> = {
+type MenuProps<T extends string> = {
   base: string
   views: readonly View<T>[]
   view: T
@@ -59,42 +65,61 @@ type Props<T extends string> = {
   user: string
   note?: string
   onLogout: () => unknown
-  content: Record<T, React.ReactNode>
 }
+type Props<T extends string> = MenuProps<T> & { content: Record<T, React.ReactNode> }
+
 /** Khung trang sau đăng nhập. Mọi mục luôn được giữ trong trang, chỉ ẩn đi, để không mất chữ đang nhập dở khi chuyển mục. */
-export function AppShell<T extends string>({ base, views, view, counts, user, note, onLogout, content }: Props<T>) {
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [view])
+export function AppShell<T extends string>({ content, ...menu }: Props<T>) {
+  const { views, view } = menu
   return (
-    <div className="min-h-screen nav:grid nav:grid-cols-[244px_minmax(0,1fr)]">
-      <aside className="sticky top-0 z-5 grid grid-cols-[auto_minmax(0,1fr)] items-center bg-night px-3 py-2 text-[#d6e1ff] nav:flex nav:h-screen nav:flex-col nav:items-stretch nav:overflow-y-auto nav:px-3.5 nav:py-[22px]">
-        <Logo className="px-1 text-[21px] text-white nav:mb-7 nav:px-2.5 nav:text-2xl" />
-        <nav ref={nav} aria-label="Các mục quản trị" className="col-span-2 row-start-2 flex gap-[3px] overflow-x-auto nav:grid nav:overflow-visible">
-          {views.map((v) => (
-            <a
-              key={v.id}
-              href={`${base}/${v.id}`}
-              aria-current={v.id === view ? 'page' : undefined}
-              className="flex min-h-11 flex-none items-center gap-3 rounded-lg px-3 font-medium whitespace-nowrap text-inherit no-underline hover:bg-white/8 aria-[current]:bg-white/14 aria-[current]:font-semibold aria-[current]:text-white"
-            >
-              <Icon name={v.icon} />{v.name}
-              {!!counts?.[v.id] && <span className="ml-0.5 rounded-md bg-mark px-[7px] text-[13px] leading-[22px] font-semibold text-[#17213a] nav:ml-auto">{counts[v.id]}</span>}
-            </a>
-          ))}
-        </nav>
-        <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 text-sm leading-[1.4] nav:mt-auto nav:justify-between nav:border-t nav:border-white/14 nav:px-2.5 nav:pt-3.5">
-          <div className="min-w-0 max-nav:hidden">
-            <b className="block wrap-anywhere text-white">{user}</b>
-            <span>{note}</span>
-          </div>
-          <ActionButton variant="link" className="text-sm text-[#d6e1ff]" run={onLogout}>Đăng xuất</ActionButton>
+    <SidebarProvider>
+      <AppMenu {...menu} />
+      <SidebarInset className="min-w-0 bg-muted">
+        <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b bg-background px-4 text-sm">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="my-3.5 mr-1" />
+          {views.find((v) => v.id === view)?.name}
         </div>
-      </aside>
-      <main className="max-w-[1360px] min-w-0 px-3.5 pt-5 pb-10 nav:px-[34px] nav:pt-7 nav:pb-[60px]">
-        {views.map((v) => <div key={v.id} id={`muc-${v.id}`} hidden={v.id !== view}>{content[v.id]}</div>)}
-      </main>
-    </div>
+        <div className="w-full max-w-7xl p-4 text-sm md:p-6">
+          {views.map((v) => <div key={v.id} id={`muc-${v.id}`} hidden={v.id !== view}>{content[v.id]}</div>)}
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}
+
+function AppMenu<T extends string>({ base, views, view, counts, user, note, onLogout }: MenuProps<T>) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <Sidebar>
+      <SidebarHeader className="p-4"><Logo className="text-white" /></SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <nav aria-label="Các mục quản trị">
+            <SidebarMenu>
+              {views.map((v) => (
+                <SidebarMenuItem key={v.id}>
+                  <SidebarMenuButton className="text-sidebar-foreground" isActive={v.id === view} onClick={() => setOpenMobile(false)}
+                    render={<a href={`${base}/${v.id}`} aria-current={v.id === view ? 'page' : undefined} />}>
+                    <v.icon /><span>{v.name}</span>
+                  </SidebarMenuButton>
+                  {!!counts?.[v.id] && (
+                    <SidebarMenuBadge className="bg-sidebar-primary text-sidebar-primary-foreground peer-hover/menu-button:text-sidebar-primary-foreground peer-data-active/menu-button:text-sidebar-primary-foreground">{counts[v.id]}</SidebarMenuBadge>
+                  )}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </nav>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarSeparator className="data-horizontal:w-auto" />
+      <SidebarFooter>
+        <div className="px-2 pt-1 text-sm">
+          <b className="block wrap-anywhere text-sidebar-accent-foreground">{user}</b>
+          {note}
+        </div>
+        <ActionButton variant="ghost" size="sm" className="justify-start hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" run={onLogout}><LogOutIcon />Đăng xuất</ActionButton>
+      </SidebarFooter>
+    </Sidebar>
   )
 }

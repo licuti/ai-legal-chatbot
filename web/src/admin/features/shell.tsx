@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { ChartColumnIcon, CreditCardIcon, HistoryIcon, ListTodoIcon, ScaleIcon, SparklesIcon, UserPlusIcon, UsersIcon } from 'lucide-react'
 import { AppShell, usePathView } from '@/components/app-shell'
 import { aiQuery, customersQuery, invoicesQuery, lawsQuery, signupsQuery } from '@/admin/lib/api'
 import { count, isoDay } from '@/lib/format'
@@ -17,14 +18,14 @@ import { StatsView } from './stats'
 import { TasksView } from './tasks'
 
 const VIEWS = [
-  { id: 'viec', name: 'Việc cần làm', icon: 'list' },
-  { id: 'dang-ky', name: 'Đăng ký', icon: 'file' },
-  { id: 'khach-hang', name: 'Khách hàng', icon: 'users' },
-  { id: 'hoa-don', name: 'Hóa đơn', icon: 'card' },
-  { id: 'van-ban', name: 'Văn bản luật', icon: 'list' },
-  { id: 'ai', name: 'Nhà cung cấp AI', icon: 'tune' },
-  { id: 'thong-ke', name: 'Thống kê', icon: 'chart' },
-  { id: 'nhat-ky', name: 'Nhật ký', icon: 'clock' },
+  { id: 'viec', name: 'Việc cần làm', icon: ListTodoIcon },
+  { id: 'dang-ky', name: 'Đăng ký', icon: UserPlusIcon },
+  { id: 'khach-hang', name: 'Khách hàng', icon: UsersIcon },
+  { id: 'hoa-don', name: 'Hóa đơn', icon: CreditCardIcon },
+  { id: 'van-ban', name: 'Văn bản luật', icon: ScaleIcon },
+  { id: 'ai', name: 'Nhà cung cấp AI', icon: SparklesIcon },
+  { id: 'thong-ke', name: 'Thống kê', icon: ChartColumnIcon },
+  { id: 'nhat-ky', name: 'Nhật ký', icon: HistoryIcon },
 ] as const
 type ViewId = (typeof VIEWS)[number]['id']
 

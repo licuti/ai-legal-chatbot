@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { PageHeader } from '@/components/common'
-import { Card, CardTitle } from '@/components/ui/card'
+import { Page, PageHeader } from '@/components/common'
+import { Card, CardContent } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { logQuery } from '@/admin/lib/api'
 import { dateTime } from '@/lib/format'
 import { useSession } from '@/admin/lib/session'
@@ -18,21 +19,25 @@ export function LogView() {
   const { planName } = useSession()
   const log = useQuery(logQuery).data ?? []
   return (
-    <>
+    <Page>
       <PageHeader title="Nhật ký" note="Mọi thao tác thay đổi trên trang này." />
       <Card>
-        <CardTitle>Nhật ký thao tác</CardTitle>
-        <ul>
-          {log.map((r, i) => (
-            <li key={log.length - i} className="flex items-center justify-between gap-3 border-b py-[11px] wrap-anywhere">
-              <span>
-                <b>{r.username}</b> {ACTIONS[r.action] ?? r.action} {r.action === 'set_plan' ? r.target.replace(/[^ ]+$/, planName) : r.target}
-              </span>
-              <time dateTime={r.created_at} className="flex-none text-sm text-muted-foreground">{dateTime(r.created_at)}</time>
-            </li>
-          ))}
-        </ul>
+        <CardContent>
+          <Table>
+            <TableHeader><TableRow><TableHead>Thao tác</TableHead><TableHead className="text-right">Lúc</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {log.map((r, i) => (
+                <TableRow key={log.length - i}>
+                  <TableCell className="wrap-anywhere whitespace-normal">
+                    <b className="text-foreground">{r.username}</b> {ACTIONS[r.action] ?? r.action} {r.action === 'set_plan' ? r.target.replace(/[^ ]+$/, planName) : r.target}
+                  </TableCell>
+                  <TableCell className="text-right text-muted-foreground"><time dateTime={r.created_at}>{dateTime(r.created_at)}</time></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
       </Card>
-    </>
+    </Page>
   )
 }

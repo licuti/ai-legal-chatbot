@@ -4,12 +4,12 @@ export type UsageRow = { day: string; status: string; n: number; helpful: number
 
 // Màu gắn cố định với từng nhóm kết quả, không đổi theo thứ hạng.
 export const GROUPS = [
-  { id: 'answered', name: 'Trả lời có căn cứ', color: 'bg-s-answered', statuses: ['answered'] },
-  { id: 'nobasis', name: 'Chưa đủ căn cứ', color: 'bg-s-nobasis', statuses: ['insufficient_basis'] },
-  { id: 'clarify', name: 'Hỏi lại để làm rõ', color: 'bg-s-clarify', statuses: ['needs_clarification'] },
-  { id: 'smalltalk', name: 'Chào hỏi', color: 'bg-s-smalltalk', statuses: ['small_talk'] },
-  { id: 'handoff', name: 'Nên gặp người tư vấn', color: 'bg-s-handoff', statuses: ['handoff_recommended'] },
-  { id: 'failed', name: 'Lỗi hoặc bị dừng', color: 'bg-s-failed', statuses: [] as string[] },
+  { id: 'answered', name: 'Trả lời có căn cứ', color: 'var(--chart-1)', statuses: ['answered'] },
+  { id: 'nobasis', name: 'Chưa đủ căn cứ', color: 'var(--chart-2)', statuses: ['insufficient_basis'] },
+  { id: 'clarify', name: 'Hỏi lại để làm rõ', color: 'var(--chart-3)', statuses: ['needs_clarification'] },
+  { id: 'smalltalk', name: 'Chào hỏi', color: 'var(--chart-4)', statuses: ['small_talk'] },
+  { id: 'handoff', name: 'Nên gặp người tư vấn', color: 'var(--chart-5)', statuses: ['handoff_recommended'] },
+  { id: 'failed', name: 'Lỗi hoặc bị dừng', color: 'var(--chart-6)', statuses: [] as string[] },
 ] as const
 export type GroupId = (typeof GROUPS)[number]['id']
 const groupOf = (status: string): GroupId => GROUPS.find((g) => (g.statuses as readonly string[]).includes(status))?.id ?? 'failed'

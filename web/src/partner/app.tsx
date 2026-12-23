@@ -1,8 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Banner, ConfirmDialog } from '@/components/common'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/common'
+import { Toaster } from '@/components/ui/sonner'
 import { ApiError, queryClient } from '@/lib/http'
-import { dismissQuestion, notify } from '@/lib/notify'
+import { dismissQuestion } from '@/lib/confirm'
 import { Login } from './features/login'
 import { Shell } from './features/shell'
 import { api, savedKey, saveKey, setSignedOutHandler, tenantQuery } from './lib/api'
@@ -22,7 +24,8 @@ export function App() {
     dismissQuestion()
     setAt('login')
     queryClient.clear()
-    notify(message, !!message)
+    toast.dismiss()
+    if (message) toast.error(message)
   }
   async function enter() {
     try {
@@ -37,7 +40,7 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Banner />
+      <Toaster position="top-right" closeButton containerAriaLabel="Thông báo" toastOptions={{ closeButtonAriaLabel: 'Đóng thông báo' }} />
       {at === 'login' && <Login onKey={(key) => { saveKey(key); return enter().catch(() => {}) }} />}
       {at === 'app' && <Shell onLogout={() => leave()} />}
       <ConfirmDialog />

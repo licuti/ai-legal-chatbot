@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Empty, Icon } from '@/components/common'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardTitle } from '@/components/ui/card'
-import { Hint } from '@/components/ui/form'
-import { numeric, Table, TableCell, TableHead } from '@/components/ui/table'
+import { ChevronDownIcon, CircleCheckIcon, TriangleAlertIcon } from 'lucide-react'
+import { EmptyNote, Page } from '@/components/common'
+import { StatusBadge } from '@/components/status-badge'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
+import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UsageChart, UsageHeader, UsageTiles } from '@/components/usage'
 import { seconds, viDay } from '@/lib/format'
 import { periods } from '@/lib/stats'
@@ -26,54 +30,58 @@ export function OverviewView({ tenant }: { tenant: Tenant }) {
   const keys = useQuery(keysQuery).data
   const period = usage && periods(usage.rows, days)
   return (
-    <>
+    <Page>
       <UsageHeader title="Tổng quan" days={days} onDays={setDays} />
       {period && <UsageTiles {...period} />}
-      <div className="grid items-start gap-x-5 wide:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
-        <Card>
-          <CardTitle>Lượt hỏi mỗi ngày</CardTitle>
-          {period && (period.now.sums.total ? (
-            <>
-              <UsageChart key={days} {...period} />
-              <UsageTable rows={usage.rows.filter((r) => r.day >= period.list[0])} />
-            </>
-          ) : <Empty>Chưa có lượt hỏi nào trong khoảng này. Số liệu xuất hiện ngay sau câu hỏi đầu tiên trên khung chat hoặc API.</Empty>)}
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
+          <CardHeader><CardTitle><h2>Lượt hỏi mỗi ngày</h2></CardTitle></CardHeader>
+          <CardContent>
+            {period && (period.now.sums.total ? (
+              <>
+                <UsageChart key={days} {...period} />
+                <UsageTable rows={usage.rows.filter((r) => r.day >= period.list[0])} />
+              </>
+            ) : <EmptyNote>Chưa có lượt hỏi nào trong khoảng này. Số liệu xuất hiện ngay sau câu hỏi đầu tiên trên khung chat hoặc API.</EmptyNote>)}
+          </CardContent>
         </Card>
-        <div className="min-w-0">
+        <div className="grid gap-6">
           <Card>
-            <CardTitle>Tình trạng khung chat</CardTitle>
-            {keys && <Setup tenant={tenant} keys={keys} />}
+            <CardHeader><CardTitle><h2>Tình trạng khung chat</h2></CardTitle></CardHeader>
+            <CardContent>{keys && <Setup tenant={tenant} keys={keys} />}</CardContent>
           </Card>
           <Reasons list={period ? usage.reasons.filter((r) => r.day >= period.list[0]) : []} />
         </div>
       </div>
-    </>
+    </Page>
   )
 }
 
+const numeric = 'text-right tabular-nums'
+
 function UsageTable({ rows }: { rows: Usage['rows'] }) {
   return (
-    <details>
-      <summary className="py-3 font-medium text-primary">Xem dạng bảng</summary>
-      <div className="overflow-x-auto">
+    <Collapsible>
+      <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5 self-start" />}>Xem dạng bảng<ChevronDownIcon className="group-aria-expanded/button:rotate-180" /></CollapsibleTrigger>
+      <CollapsibleContent>
         <Table>
-          <thead>
-            <tr>
+          <TableHeader>
+            <TableRow>
               <TableHead>Ngày</TableHead><TableHead>Kết quả</TableHead><TableHead className={numeric}>Số lượt</TableHead>
               <TableHead className={numeric}>Hữu ích</TableHead><TableHead className={numeric}>Chưa tốt</TableHead><TableHead className={numeric}>Thời gian TB</TableHead>
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.toReversed().map((r) => (
-              <tr key={`${r.day} ${r.status}`}>
+              <TableRow key={`${r.day} ${r.status}`}>
                 <TableCell>{viDay(r.day)}</TableCell><TableCell>{STATUS[r.status] ?? r.status}</TableCell><TableCell className={numeric}>{r.n}</TableCell>
                 <TableCell className={numeric}>{r.helpful}</TableCell><TableCell className={numeric}>{r.unhelpful}</TableCell><TableCell className={numeric}>{seconds(r.avg_ms)}</TableCell>
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
+          </TableBody>
         </Table>
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -87,18 +95,18 @@ function Setup({ tenant, keys }: { tenant: Tenant; keys: ApiKey[] }) {
     { ok: ways.length > 0, done: 'Liên hệ người tư vấn', note: ways.join(', '), todo: 'Chưa có liên hệ người tư vấn', href: '/dashboard/cau-tra-loi' },
   ]
   return (
-    <ul>
+    <ItemGroup className="gap-0">
       {steps.map((s) => (
-        <li key={s.done} className="flex items-center gap-3 border-b py-[11px] wrap-anywhere last:border-0 last:pb-0">
-          <Icon name={s.ok ? 'check' : 'warn'} className={s.ok ? 'text-ok' : 'text-warn'} />
-          <div>
-            <b className="text-ink">{s.ok ? s.done : s.todo}</b>
-            {s.ok && s.note && <small className="block text-sm text-muted-foreground">{s.note}</small>}
-          </div>
-          {!s.ok && <a href={s.href} aria-label={`Thêm: ${s.todo}`} className="ml-auto flex-none underline">Thêm</a>}
-        </li>
+        <Item key={s.done} role="listitem" size="sm" className="flex-nowrap px-0">
+          <ItemMedia variant="icon" className={s.ok ? 'text-ok' : 'text-warn'}>{s.ok ? <CircleCheckIcon /> : <TriangleAlertIcon />}</ItemMedia>
+          <ItemContent>
+            <ItemTitle>{s.ok ? s.done : s.todo}</ItemTitle>
+            {s.ok && s.note && <ItemDescription className="wrap-anywhere">{s.note}</ItemDescription>}
+          </ItemContent>
+          {!s.ok && <ItemActions><a href={s.href} aria-label={`Thêm: ${s.todo}`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'text-foreground' })}>Thêm</a></ItemActions>}
+        </Item>
       ))}
-    </ul>
+    </ItemGroup>
   )
 }
 
@@ -109,20 +117,19 @@ function Reasons({ list }: { list: Usage['reasons'] }) {
   const total = rows.reduce((n, r) => n + r[1], 0)
   return (
     <Card>
-      <div className={cn('flex flex-wrap items-center justify-between gap-3', total > 0 && 'mb-4')}>
-        <CardTitle className="mb-0">Khách đánh giá chưa tốt</CardTitle>
-        {total > 0 && <Badge variant="warn">{total} lượt</Badge>}
-      </div>
-      {!total && <Hint className="mt-3">Chưa có đánh giá chưa tốt nào trong khoảng này.</Hint>}
-      <ul>
+      <CardHeader>
+        <CardTitle><h2>Khách đánh giá chưa tốt</h2></CardTitle>
+        {total > 0 && <CardAction><StatusBadge tone="warn">{total} lượt</StatusBadge></CardAction>}
+      </CardHeader>
+      <CardContent className={cn(total > 0 && 'gap-5')}>
+        {!total && <p className="text-muted-foreground">Chưa có đánh giá chưa tốt nào trong khoảng này.</p>}
         {rows.map(([reason, n]) => (
-          <li key={reason} className="grid grid-cols-[104px_minmax(40px,1fr)_28px] items-center gap-2.5 border-t py-[13px] first:border-0 tab:grid-cols-[130px_minmax(40px,1fr)_34px] tab:gap-3.5">
-            <b className="text-ink">{REASONS[reason] ?? reason}</b>
-            <div className="h-[9px] overflow-hidden rounded-[5px] bg-[#e6ebf6]"><i className="block h-full bg-primary" style={{ width: `${(n / rows[0][1]) * 100}%` }} /></div>
-            <span className={numeric}>{n}</span>
-          </li>
+          <Progress key={reason} value={n} max={total} getAriaValueText={() => `${n} lượt`}>
+            <ProgressLabel>{REASONS[reason] ?? reason}</ProgressLabel>
+            <ProgressValue>{() => n}</ProgressValue>
+          </Progress>
         ))}
-      </ul>
+      </CardContent>
     </Card>
   )
 }

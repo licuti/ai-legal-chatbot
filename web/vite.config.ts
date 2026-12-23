@@ -30,6 +30,20 @@ function sourceStamp(outDir: string): Plugin {
   }
 }
 
+// sonner tự chèn thẻ <style> lúc chạy, bị CSP chặn. CSS của nó đã nằm trong src/index.css nên bỏ phần chèn.
+function sonnerWithoutStyleTag(): Plugin {
+  const start = 'function __insertCSS(code) {'
+  return {
+    name: 'sonner-without-style-tag',
+    apply: 'build',
+    transform(code, id) {
+      if (!/sonner[\\/]dist[\\/]index\.mjs/.test(id)) return
+      if (!code.includes(start)) throw new Error('sonner đã đổi cách chèn CSS, xem lại vite.config.ts')
+      return { code: code.replace(start, `${start} return;`), map: null }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const shared = { resolve: { alias: { '@': path.join(root, 'src') } } }
   if (mode === 'test') return { ...shared, plugins: [react()], test: { environment: 'jsdom', setupFiles: './src/test/setup.ts' } }
@@ -40,7 +54,7 @@ export default defineConfig(({ mode }) => {
     ...shared,
     root: path.join(root, 'src', mode),
     base: page.base,
-    plugins: [react(), tailwindcss(), sourceStamp(outDir)],
+    plugins: [react(), tailwindcss(), sonnerWithoutStyleTag(), sourceStamp(outDir)],
     // CSP của hai trang không cho script chèn thẳng vào trang hay ảnh, phông dạng data: ngoài img-src.
     build: { outDir, emptyOutDir: true, assetsInlineLimit: 0, modulePreload: { polyfill: false } },
     // Lấy cả mã nhúng /widget.js từ API để bấm thử được trên máy.
