@@ -4,7 +4,7 @@ import psycopg
 import pytest
 
 from app.admin import create_key, create_tenant
-from app.chat import answer_question, load_tenant_context
+from app.chat import _citation, answer_question, load_tenant_context
 from app.config import get_settings
 from app.llm import AnswerRequest, ExtractiveProvider
 from app.migrate import apply_migrations
@@ -164,3 +164,13 @@ def test_apply_grants_runs_when_app_role_exists(db_url):
             pytest.skip("Cụm PostgreSQL này chưa có vai trò legal_app.")
     apply_grants(db_url)
     apply_grants(db_url)  # chạy lại không lỗi
+
+
+def test_citation_shows_the_law_date_not_the_amended_version_date(conn, sample_chunks, sample_doc):
+    conn.execute("UPDATE documents SET effective_to = '2026-07-01' WHERE id = %s", (sample_doc,))
+    number = conn.execute("SELECT doc_number FROM documents WHERE id = %s", (sample_doc,)).fetchone()["doc_number"]
+    load_document(conn, sample_chunks, doc_number=number, title="Luật mẫu", effective_from=date(2026, 7, 1),
+                  fields=["lao_dong"], force=True)
+    hit = search(conn, "điều kiện thành lập câu lạc bộ", fields=["lao_dong"], as_of=TODAY)[0]
+    cite = _citation(hit, TODAY)
+    assert (cite["effective_from"], cite["version_from"]) == ("2020-01-01", "2026-07-01")

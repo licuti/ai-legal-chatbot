@@ -42,6 +42,7 @@ class Hit:
     score: float = 0.0
     similarity: float | None = None  # cosine với câu hỏi (nếu có embedding)
     rerank_score: float | None = None
+    law_effective_from: date | None = None  # ngày luật gốc có hiệu lực; effective_from là của bản đang dùng
 
 
 _ELIGIBLE = """
@@ -54,6 +55,7 @@ _ELIGIBLE = """
 _BY_IDS_SQL = """
 SELECT c.id AS chunk_id, d.id AS document_id, d.title AS document_title, d.doc_number,
        d.effective_from, d.effective_to, d.source_quality,
+       (SELECT min(effective_from) FROM documents o WHERE o.doc_number = d.doc_number) AS law_effective_from,
        c.citation, c.article, c.article_title, c.path, c.text,
        ARRAY(SELECT field_code FROM document_fields df2 WHERE df2.document_id = d.id) AS fields
 FROM chunks c JOIN documents d ON d.id = c.document_id

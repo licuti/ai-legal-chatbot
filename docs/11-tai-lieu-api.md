@@ -40,7 +40,7 @@ Phản hồi:
   "as_of": "2026-12-21",
   "source_scope": "van_ban_trung_uong",
   "citations": [{"document": "Bộ luật Lao động 2019", "doc_number": "45/2019/QH14", "article": "Điều 105",
-                 "effective_status": "in_force", "effective_from": "2021-01-01",
+                 "effective_status": "in_force", "effective_from": "2021-01-01", "version_from": "2026-07-01",
                  "source_quality": "official_text", "text_excerpt": "…", "chunk_id": 123}],
   "handoff": {"recommended": false, "reason": null, "channel": null},
   "clarifying_questions": [],

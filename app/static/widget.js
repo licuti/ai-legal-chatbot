@@ -348,12 +348,13 @@
       var n = Number(m.slice(1, -1)); if (order.indexOf(n) < 0) order.push(n);
     });
     (r.citations || []).forEach(function (c, i) {
-      var from = viDate(c.effective_from);
+      var from = viDate(c.effective_from), version = viDate(c.version_from);
       items.push(el('details', { class: 'cite' }, [
         el('summary', {}, [
           el('span', { class: 'n', text: String(i + 1) }),
           el('span', {}, [el('b', { text: c.article }),
-            el('small', { text: c.document + ' (' + c.doc_number + ')' + (from ? ', hiệu lực từ ' + from : '') })]),
+            el('small', { text: c.document + ' (' + c.doc_number + ')' + (from ? ', hiệu lực từ ' + from : '') +
+              (version && version !== from ? ', bản sửa đổi áp dụng từ ' + version : '') })]),
           icon('down')]),
         el('div', { class: 'ex', text: c.text_excerpt + (c.text_excerpt.length >= 400 ? '…' : '') })
       ]));
