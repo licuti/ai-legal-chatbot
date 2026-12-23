@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+### Nút chat hỏi thử trên trang giới thiệu
+- Trang chủ có nút chat nổi dùng khung chat thật khi đã đặt `PUBLIC_DEMO_KEY`. Cách bật: `deploy/README.md`.
+- Khóa hỏi thử có giới hạn theo ngày cho mỗi người và cho tất cả (`DEMO_VISITOR_DAILY_LIMIT`, `DEMO_TOTAL_DAILY_LIMIT`); hết lượt trả `429 demo_limit_reached` và khung chat mời đăng ký.
+- Widget thêm `data-label` (chữ trên nút mở) và `data-signup` (liên kết đăng ký).
+
 ### Trang quản trị và trang đối tác viết lại bằng React
 - `/admin` và `/dashboard` chuyển sang React, TypeScript, Vite và Tailwind; giữ giao diện và mọi chức năng. Mã nguồn ở `web/`, bản dựng sẵn ở `app/static/owner/` và `app/static/dashboard/` nên máy chủ không cần Node.js (ADR 0014).
 - Hộp xác nhận nằm trong trang thay cho hộp thoại của trình duyệt.

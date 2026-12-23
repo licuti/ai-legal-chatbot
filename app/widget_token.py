@@ -27,6 +27,7 @@ class WidgetSession:
     origin: str
     session_id: str
     expires_at: int
+    demo: bool = False  # mở bằng khóa hỏi thử của trang giới thiệu, chịu giới hạn theo ngày
 
 
 def _b64(data: bytes) -> str:
@@ -42,10 +43,12 @@ def _signing_key() -> bytes:
 
 
 def issue(tenant_id: str, key_id: str, origin: str, session_id: str, ttl: int,
-          now: float | None = None) -> str:
+          now: float | None = None, demo: bool = False) -> str:
     exp = int((now if now is not None else time.time()) + ttl)
-    payload = _b64(json.dumps({"v": 1, "t": tenant_id, "k": key_id, "o": origin, "s": session_id, "e": exp},
-                              separators=(",", ":")).encode())
+    data = {"v": 1, "t": tenant_id, "k": key_id, "o": origin, "s": session_id, "e": exp}
+    if demo:
+        data["d"] = 1
+    payload = _b64(json.dumps(data, separators=(",", ":")).encode())
     sig = _b64(hmac.new(_signing_key(), payload.encode(), hashlib.sha256).digest())
     return f"{payload}.{sig}"
 
@@ -61,7 +64,8 @@ def verify(token: str, now: float | None = None) -> WidgetSession:
             raise TokenError("phiên bản token không hỗ trợ")
         if (now if now is not None else time.time()) >= int(data["e"]):
             raise TokenError("token đã hết hạn")
-        return WidgetSession(data["t"], data["k"], data["o"], data["s"], int(data["e"]))
+        return WidgetSession(data["t"], data["k"], data["o"], data["s"], int(data["e"]),
+                             bool(data.get("d")))
     except TokenError:
         raise
     except (ValueError, KeyError, TypeError) as exc:

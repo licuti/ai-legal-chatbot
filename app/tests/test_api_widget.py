@@ -197,3 +197,59 @@ def test_feedback_only_for_own_session(client, tenant, conn):
 
 def test_widget_js_never_injects_html(client):
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", client.get("/widget.js").text)
+
+
+# ---------- khóa hỏi thử của trang giới thiệu ----------
+@pytest.fixture
+def demo(tenant, monkeypatch):
+    monkeypatch.setenv("PUBLIC_DEMO_KEY", tenant["pk"])
+    monkeypatch.setenv("DEMO_VISITOR_DAILY_LIMIT", "2")
+    monkeypatch.setenv("DEMO_TOTAL_DAILY_LIMIT", "3")
+    get_settings.cache_clear()
+    return tenant
+
+
+def _visitor(ip):
+    return TestClient(create_app(), client=(ip, 1234))
+
+
+def _asks(ip, pk, n, **body):
+    c = _visitor(ip)
+    token = _session(c, pk, **body).json()["token"]
+    return [_chat(c, token) for _ in range(n)]
+
+
+def test_demo_limit_per_visitor_survives_new_sessions_and_names(demo):
+    assert [r.status_code for r in _asks("203.0.113.5", demo["pk"], 2, session_id="a")] == [200, 200]
+    r = _asks("203.0.113.5", demo["pk"], 1, session_id="b")[0]
+    assert r.status_code == 429 and r.json()["error"]["code"] == "demo_limit_reached"
+    assert "2 câu" in r.json()["error"]["message"] and int(r.headers["retry-after"]) > 0
+    assert _asks("203.0.113.6", demo["pk"], 1)[0].status_code == 200
+
+
+def test_demo_total_limit_and_blocked_visitor_does_not_use_it_up(demo):
+    assert [r.status_code for r in _asks("203.0.113.5", demo["pk"], 5)] == [200, 200, 429, 429, 429]
+    assert [r.status_code for r in _asks("203.0.113.6", demo["pk"], 2)] == [200, 429]
+
+
+def test_demo_limit_covers_streaming(demo):
+    c = _visitor("203.0.113.5")
+    h = {"Authorization": f"Bearer {_session(c, demo['pk']).json()['token']}", "Origin": ORIGIN}
+    codes = [c.post("/v1/widget/chat/stream", json={"question": "Xin chào"}, headers=h).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_demo_ipv6_counts_by_network_and_loopback_by_session(demo, monkeypatch):
+    monkeypatch.setenv("DEMO_TOTAL_DAILY_LIMIT", "99")
+    get_settings.cache_clear()
+    codes = [_asks(ip, demo["pk"], 1)[0].status_code for ip in ("2001:db8::1", "2001:db8::2", "2001:db8::3", "2001:db8:0:1::1")]
+    assert codes == [200, 200, 429, 200]
+    assert [_asks("127.0.0.1", demo["pk"], 2, session_id=s)[1].status_code for s in ("x", "y")] == [200, 200]
+    assert _asks("127.0.0.1", demo["pk"], 1, session_id="x")[0].status_code == 429
+
+
+def test_demo_notice_and_no_daily_limit_for_other_keys(demo, conn):
+    assert "2 câu" in _session(_visitor("203.0.113.5"), demo["pk"]).json()["notice"]
+    other = create_key(conn, demo["id"], "pk")
+    assert _session(_visitor("203.0.113.5"), other).json()["notice"] is None
+    assert {r.status_code for r in _asks("203.0.113.5", other, 5)} == {200}

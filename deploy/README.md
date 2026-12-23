@@ -73,6 +73,20 @@ Giao diện `/admin` và `/dashboard` đã dựng sẵn trong `app/static/`, má
 2. Tạo khóa công khai: `curl -X POST localhost:8000/v1/tenant/keys -H "Authorization: Bearer <sk_...>" -H "Content-Type: application/json" -d '{"kind":"pk","label":"web"}'`
 3. Sửa `deploy/widget-demo.html` (địa chỉ API và `pk_...`), mở bằng một máy chủ tĩnh ở `http://localhost:8080` (ví dụ `python3 -m http.server 8080 --directory deploy`).
 
+## Nút chat hỏi thử trên trang giới thiệu
+
+Trang chủ hiện nút chat và ô "Hỏi thử ngay" khi có `PUBLIC_DEMO_KEY`. Dùng một khách hàng riêng cho việc này để số liệu và khóa không lẫn với khách thật.
+
+1. Tạo khách và khóa. `--origins` là địa chỉ người xem gõ để vào trang, gồm cả cổng, nhiều địa chỉ thì ngăn bằng dấu phẩy:
+   ```
+   python -m app.admin create-tenant --name "Hỏi thử trang chủ" --fields lao_dong --origins https://tenmien.vn
+   python -m app.admin create-key --tenant <id> --kind pk --label trang-chu
+   ```
+2. Đặt `PUBLIC_DEMO_KEY=pk_...` trong `.env` rồi khởi động lại.
+3. Giới hạn mỗi ngày: `DEMO_VISITOR_DAILY_LIMIT` (mặc định 10 câu mỗi người) và `DEMO_TOTAL_DAILY_LIMIT` (mặc định 200 câu cho mọi người). Hết lượt thì khung chat mời đăng ký.
+
+Đếm theo địa chỉ IP, nên người cùng một mạng dùng chung lượt. Reverse proxy phải gửi `X-Forwarded-For`; thiếu thì máy chủ đếm theo phiên trình duyệt, dễ lách hơn, và chỉ còn trần tổng là chắc chắn. Dùng `RATE_LIMIT_BACKEND=redis` để số đếm không mất khi khởi động lại.
+
 ## Các cách chạy khác
 
 - **systemd:** `deploy/legal-chatbot.service` (tự khởi động lại; sửa đường dẫn và User trước).

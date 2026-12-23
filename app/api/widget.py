@@ -8,25 +8,27 @@ máy chủ có thể giả Origin, nên giới hạn tốc độ là lớp bảo
 
 from __future__ import annotations
 
+import hmac
+import ipaddress
 import uuid
 from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import widget_token
 from app.api.chat import SSE_HEADERS, History, get_llm, to_turns
-from app.auth import bearer_token, lookup_key
+from app.auth import bearer_token, hash_key, lookup_key
 from app.chat import DEFAULT_DISCLAIMER
 from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
 from app.llm import LLMProvider
 from app.origins import normalize_origin
-from app.ratelimit import RateLimiter, enforce, get_rate_limiter
+from app.ratelimit import DAY_SECONDS, RateLimiter, enforce, get_rate_limiter
 from app.service import begin_stream, handle_chat, run_stream
 from app.suggestions import suggestions_for
 
@@ -74,7 +76,8 @@ def create_session(
     settings: Settings = Depends(get_settings),
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> dict:
-    principal = lookup_key(bearer_token(authorization))
+    key = bearer_token(authorization)
+    principal = lookup_key(key)
     if principal.kind != "pk":
         raise ApiError(403, "wrong_key_type", "Endpoint này chỉ nhận khóa công khai (pk_).")
     request_origin = _request_origin(origin)
@@ -92,11 +95,15 @@ def create_session(
         raise ApiError(403, "origin_not_allowed", "Domain này chưa được đăng ký để nhúng widget.")
 
     enforce(limiter, (f"wsession:{principal.key_id}", settings.rate_limit_per_minute))
+    demo_key = settings.public_demo_key
+    demo = bool(demo_key) and hmac.compare_digest(key.encode(), demo_key.encode())
     session_id = (body.session_id if body and body.session_id else uuid.uuid4().hex)
     token = widget_token.issue(principal.tenant_id, principal.key_id, request_origin, session_id,
-                               settings.widget_token_ttl_seconds)
+                               settings.widget_token_ttl_seconds, demo=demo)
     return {"token": token, "session_id": session_id, "expires_in": settings.widget_token_ttl_seconds,
             "disclaimer": config.get("disclaimer") or DEFAULT_DISCLAIMER,
+            "notice": (f"Bản hỏi thử, mỗi người {settings.demo_visitor_daily_limit} câu mỗi ngày."
+                       if demo else None),
             "fields": [f["name"] for f in fields],
             "suggestions": suggestions_for([f["code"] for f in fields])}
 
@@ -118,9 +125,43 @@ def _widget_session(authorization: str | None, origin: str | None, settings: Set
     return session
 
 
+def _visitor(request: Request, session_id: str) -> str:
+    """Nhận ra một người hỏi thử theo IP; IPv6 tính theo dải /64 vì một máy đổi được địa chỉ trong dải.
+
+    Địa chỉ nội bộ của máy chủ nghĩa là đang qua đường hầm hoặc proxy không gửi X-Forwarded-For: mọi người
+    trông như một, nên đếm theo phiên. Phiên do trình duyệt giữ và xóa được, khi đó chỉ còn trần tổng.
+    """
+    host = request.client.host if request.client else ""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return f"s:{session_id}"
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.is_loopback:
+        return f"s:{session_id}"
+    return f"ip:{ipaddress.ip_network((ip, 64), strict=False) if ip.version == 6 else ip}"
+
+
+def _enforce_demo(session: widget_token.WidgetSession, request: Request, settings: Settings,
+                  limiter: RateLimiter) -> None:
+    """Giới hạn theo ngày cho khóa hỏi thử. Địa chỉ IP chỉ giữ dưới dạng băm và tự hết hạn sau một ngày."""
+    if not session.demo:
+        return
+    visitor = hash_key(_visitor(request, session.session_id))[:32]
+    for key, limit, message in (
+        (f"demo:{visitor}", settings.demo_visitor_daily_limit,
+         f"Bạn đã dùng hết {settings.demo_visitor_daily_limit} câu hỏi thử hôm nay."),
+        ("demo:all", settings.demo_total_daily_limit, "Lượt hỏi thử hôm nay đã hết."),
+    ):
+        allowed, retry_after = limiter.hit(key, limit, DAY_SECONDS)
+        if not allowed:
+            raise ApiError(429, "demo_limit_reached", message, headers={"Retry-After": str(retry_after)})
+
+
 @router.post("/v1/widget/chat")
 def widget_chat(
     body: WidgetChatRequest,
+    request: Request,
     authorization: str | None = Header(default=None),
     origin: str | None = Header(default=None),
     provider: LLMProvider = Depends(get_llm),
@@ -128,6 +169,7 @@ def widget_chat(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> dict:
     session = _widget_session(authorization, origin, settings, limiter)
+    _enforce_demo(session, request, settings, limiter)
     return handle_chat(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
                        as_of=body.as_of, provider=provider, settings=settings,
                        history=to_turns(body.history))
@@ -136,6 +178,7 @@ def widget_chat(
 @router.post("/v1/widget/chat/stream")
 def widget_chat_stream(
     body: WidgetChatRequest,
+    request: Request,
     authorization: str | None = Header(default=None),
     origin: str | None = Header(default=None),
     provider: LLMProvider = Depends(get_llm),
@@ -143,6 +186,7 @@ def widget_chat_stream(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> StreamingResponse:
     session = _widget_session(authorization, origin, settings, limiter)
+    _enforce_demo(session, request, settings, limiter)
     plan = begin_stream(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
                         as_of=body.as_of, settings=settings, provider=provider,
                         history=to_turns(body.history))

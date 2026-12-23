@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     # Trang công khai: khóa pk_ của tenant chạy thử (domain của trang phải được đăng ký cho tenant đó).
     public_demo_key: str = ""
+    demo_visitor_daily_limit: int = 10  # số câu hỏi thử mỗi người mỗi ngày (theo địa chỉ IP)
+    demo_total_daily_limit: int = 200  # tổng số câu hỏi thử mỗi ngày của mọi người, để chặn trên chi phí AI
     # Tài khoản nhận chuyển khoản, hiện trên hóa đơn; thiếu một trong ba thì không hiện.
     bank_name: str = ""
     bank_account_number: str = ""

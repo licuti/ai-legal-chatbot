@@ -3,7 +3,9 @@
  *  Tùy chọn: data-api (mặc định cùng máy chủ với widget.js), data-title, data-color (#rgb hoặc #rrggbb),
  *            data-position="left|right", data-placeholder, data-welcome,
  *            data-suggestions="Câu 1|Câu 2" (thay câu gợi ý mặc định; "off" để tắt),
- *            data-history="off" (không giữ hội thoại khi chuyển trang).
+ *            data-history="off" (không giữ hội thoại khi chuyển trang),
+ *            data-label="Hỏi luật" (chữ cạnh biểu tượng trên nút mở khung chat),
+ *            data-signup="/dang-ky" (liên kết đăng ký, hiện khi khóa hỏi thử hết lượt trong ngày).
  */
 (function () {
   'use strict';
@@ -22,6 +24,7 @@
   var welcome = attr('welcome',
     'Xin chào! Mình giúp tra cứu quy định pháp luật và chỉ rõ điều luật làm căn cứ. Bạn muốn hỏi gì?');
   var customSuggestions = attr('suggestions', '');
+  var label = attr('label', ''), signup = attr('signup', '');
   var keepHistory = attr('history') !== 'off';
   var MAX_LEN = 2000, MAX_TURNS = 20;
   var DEFAULT_DISCLAIMER = 'Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.';
@@ -225,6 +228,7 @@
     '.btn{position:fixed;bottom:20px;' + side + ':20px;width:56px;height:56px;border-radius:50%;border:0;display:grid;place-items:center;' +
       'background:' + color + ';color:' + onColor + ';box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:2147483646}',
     '.btn svg{width:26px;height:26px}',
+    '.btn.lab{width:auto;display:flex;align-items:center;gap:10px;padding:0 22px 0 17px;border-radius:28px;font-size:16px;font-weight:600;box-shadow:0 0 0 2px #fff,0 6px 20px rgba(0,0,0,.3)}',
     '.panel{position:fixed;bottom:88px;' + side + ':20px;width:410px;max-width:calc(100vw - 24px);height:680px;' +
       'max-height:calc(100vh - 108px);background:#fff;border-radius:16px;box-shadow:0 24px 60px -12px rgba(10,31,89,.42),0 0 0 1px rgba(10,31,89,.08);' +
       'display:none;flex-direction:column;overflow:hidden;z-index:2147483647;color:#26324d;font-size:15px;line-height:1.6}',
@@ -264,6 +268,7 @@
     '.cite.hit{border-color:#c9a800;box-shadow:0 0 0 2px #f9de5c}',
     '.note{margin-top:12px;color:#5b3300;background:#fff1d6;border-radius:10px;padding:13px 15px;font-size:14px}',
     '.basis{padding:14px 15px;border-radius:10px;background:#fff1d6;color:#5b3300}.basis strong,.basis .h,.basis .ln{color:inherit}',
+    '.cta{display:inline-flex;align-items:center;min-height:46px;margin-top:12px;padding:0 20px;border-radius:8px;background:' + color + ';color:' + onColor + ';font-weight:600;text-decoration:none}',
     '.fail{padding:14px 15px;border-radius:10px;background:#fdeceb;color:#7c1a14}',
     '.hand{margin-top:14px;font-size:15px}.hand>b{display:block;color:#0f1a33}.hand>div{margin-top:3px}',
     '.hand .ch{display:flex;align-items:center;gap:11px;min-height:50px;margin-top:8px;padding:8px 14px;border:1px solid #c8d2e6;border-radius:10px;color:#0f1a33;' +
@@ -304,15 +309,25 @@
     el('div', { class: 'head' }, [el('div', {}, [el('span', { text: title }), scope]), freshBtn, iconButton('close', 'close', 'Đóng', close)]),
     log, status, el('div', { class: 'form' }, [input, sendBtn]), count, foot
   ]);
-  var toggle = iconButton('btn', 'chat', 'Mở ' + title.charAt(0).toLowerCase() + title.slice(1), function () {
+  var toggle = iconButton('btn', 'chat', label || 'Mở ' + title.charAt(0).toLowerCase() + title.slice(1), function () {
     if (isOpen()) close(); else open();
   });
-  toggle.setAttribute('aria-expanded', 'false');
+  function drawToggle(opened) {
+    clear(toggle); toggle.appendChild(icon(opened ? 'down' : 'chat'));
+    if (label && !opened) toggle.appendChild(el('span', { text: label }));
+    toggle.classList.toggle('lab', !!label && !opened);
+    toggle.setAttribute('aria-expanded', String(opened));
+  }
+  drawToggle(false);
   // adoptedStyleSheets không bị CSP style-src chặn; trình duyệt cũ thì dùng thẻ <style>.
   try {
     var sheet = new CSSStyleSheet(); sheet.replaceSync(css); root.adoptedStyleSheets = [sheet];
   } catch (e) { root.appendChild(el('style', { text: css })); }
   root.appendChild(panel); root.appendChild(toggle);
+
+  function setFoot(disclaimer) {
+    foot.textContent = (config && config.notice ? config.notice + ' ' : '') + (disclaimer || DEFAULT_DISCLAIMER);
+  }
 
   function isOpen() { return panel.classList.contains('open'); }
 
@@ -456,6 +471,12 @@
 
   function renderError(box, question, e) {
     clear(box);
+    if (e.code === 'demo_limit_reached') {  // hết lượt hỏi thử không phải là lỗi: mời đăng ký, không cho bấm thử lại
+      box.appendChild(el('div', { class: 'text basis' }, [
+        el('p', { text: friendly(e) }),
+        signup ? el('a', { class: 'cta', href: signup, text: 'Đăng ký dùng thử' }) : null]));
+      return;
+    }
     box.appendChild(el('div', { class: 'fail', text: friendly(e) }));
     if (e.status !== 403 && e.status !== 422) {
       box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Thử lại', click: function () {
@@ -466,6 +487,9 @@
   }
   function friendly(e) {
     if (e.name === 'AbortError') return 'Đã dừng trả lời.';
+    if (e.code === 'demo_limit_reached') {
+      return e.message + ' Mai bạn hỏi tiếp được' + (signup ? ', hoặc đăng ký để dùng thử trên trang web của bạn.' : '.');
+    }
     if (e.status === 429) return 'Bạn gửi hơi nhanh. Vui lòng chờ khoảng một phút rồi thử lại.';
     if (e.status === 403) return 'Hộp hỏi đáp chưa được phép hoạt động trên trang này.';
     if (e.status === 422) return e.message;
@@ -511,7 +535,7 @@
       if (current !== controller) return;
       var turn = { q: q, r: r, vote: 0 };
       turns.push(turn); renderAnswer(box, turn); saveTurns();
-      if (r.disclaimer) foot.textContent = r.disclaimer;
+      setFoot(r.disclaimer);
       status.textContent = 'Đã có câu trả lời';
     }).catch(function (e) {
       if (current !== controller) return;
@@ -566,13 +590,12 @@
     if (isPhone()) panel.setAttribute('aria-modal', 'true'); else panel.removeAttribute('aria-modal');
   }
   function open() {
-    loadFonts(); panel.classList.add('open'); toggle.setAttribute('aria-expanded', 'true');
-    clear(toggle); toggle.appendChild(icon('down'));
+    loadFonts(); panel.classList.add('open'); drawToggle(true);
     fitViewport(); resize();
     if (isPhone()) log.focus(); else input.focus();
     if (turns.length && !current) { var qs = log.querySelectorAll('.user'); if (qs.length) log.scrollTop = qs[qs.length - 1].offsetTop - 12; }
     ensureToken(false).then(function () {
-      if (config.disclaimer) foot.textContent = config.disclaimer;
+      setFoot(config.disclaimer);
       scope.textContent = (config.fields || []).join(', ');
       if (!turns.length && !current) renderIntro();
     }).catch(function (e) {
@@ -582,8 +605,7 @@
     });
   }
   function close() {
-    panel.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false');
-    clear(toggle); toggle.appendChild(icon('chat')); fitViewport(); toggle.focus();
+    panel.classList.remove('open'); drawToggle(false); fitViewport(); toggle.focus();
   }
   panel.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') { ev.stopPropagation(); close(); }

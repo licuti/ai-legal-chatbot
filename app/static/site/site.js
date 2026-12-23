@@ -59,9 +59,9 @@
     if (info.demo_key) loadDemo(info.demo_key);
   }
 
-  // Ô "Hỏi thử" chỉ hiện khi widget thật đã tải xong.
+  // Khung chat thật kèm nút nổi. Ô "Hỏi thử" ở đầu trang chỉ hiện khi widget đã tải xong.
   function loadDemo(key) {
-    var s = el('script', { src: '/widget.js', 'data-key': key });
+    var s = el('script', { src: '/widget.js', 'data-key': key, 'data-title': 'Hỏi thử Rõ Luật', 'data-label': 'Hỏi thử ngay', 'data-signup': '/dang-ky' });
     s.onload = function () { if (window.LegalChatWidget) $('try').hidden = false; };
     document.body.appendChild(s);
     $('try').addEventListener('submit', function (e) {

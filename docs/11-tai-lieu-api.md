@@ -63,7 +63,7 @@ Phản hồi:
 
 `warnings` có thể báo lĩnh vực đang thử nghiệm hoặc nguồn trích dẫn chưa đối chiếu. Bạn nên hiển thị `disclaimer` và `warnings` cho người dùng cuối.
 
-Mã lỗi thường gặp: `401 missing_api_key | invalid_api_key`, `403 wrong_key_type`, `409 no_fields_enabled`, `422 question_too_long`, `429 rate_limited` (kèm header `Retry-After`), `502 llm_error`, `503 llm_unavailable`.
+Mã lỗi thường gặp: `401 missing_api_key | invalid_api_key`, `403 wrong_key_type`, `409 no_fields_enabled`, `422 question_too_long`, `429 rate_limited` hoặc `demo_limit_reached` (khóa hỏi thử hết lượt trong ngày), đều kèm header `Retry-After`, `502 llm_error`, `503 llm_unavailable`.
 
 ### Trả lời dạng luồng — `POST /v1/chat/stream`
 
@@ -96,7 +96,7 @@ trình duyệt không hỗ trợ đọc luồng.
 <script src="https://API/widget.js" data-key="pk_live_..." async></script>
 ```
 
-Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`, `data-suggestions` (câu gợi ý, ngăn cách bằng `|`; `off` để tắt), `data-history="off"` (không giữ hội thoại khi chuyển trang). Mục Khung chat trong `/dashboard` tạo sẵn mã nhúng này.
+Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`, `data-suggestions` (câu gợi ý, ngăn cách bằng `|`; `off` để tắt), `data-history="off"` (không giữ hội thoại khi chuyển trang), `data-label` (chữ trên nút mở khung chat), `data-signup` (liên kết đăng ký, chỉ dùng với khóa hỏi thử). Mục Khung chat trong `/dashboard` tạo sẵn mã nhúng này.
 
 Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực tiếp nếu tự viết giao diện):
 

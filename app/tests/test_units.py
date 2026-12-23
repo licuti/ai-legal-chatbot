@@ -3,7 +3,7 @@ import pytest
 from app import widget_token
 from app.errors import ApiError
 from app.origins import normalize_origin
-from app.ratelimit import MemoryRateLimiter, RedisRateLimiter, enforce
+from app.ratelimit import DAY_SECONDS, MemoryRateLimiter, RedisRateLimiter, enforce
 
 
 @pytest.fixture(autouse=True)
@@ -112,6 +112,30 @@ def test_redis_rate_limiter_counts_per_window():
     assert [rl.hit("k", 2)[0] for _ in range(3)] == [True, True, False]
     t[0] = 120.0
     assert rl.hit("k", 2)[0] is True
+
+
+@pytest.mark.parametrize("make", [lambda clock: MemoryRateLimiter(clock=clock),
+                                  lambda clock: RedisRateLimiter(_FakeRedis(), clock=clock)])
+def test_daily_window_resets_at_vietnam_midnight(make):
+    t = [16 * 3600.0]  # 16 giờ UTC = 23 giờ Việt Nam
+    rl = make(lambda: t[0])
+    assert rl.hit("k", 1, DAY_SECONDS) == (True, 0)
+    assert rl.hit("k", 1, DAY_SECONDS) == (False, 3600)
+    t[0] += 3599
+    assert rl.hit("k", 1, DAY_SECONDS)[0] is False
+    t[0] += 1
+    assert rl.hit("k", 1, DAY_SECONDS)[0] is True
+
+
+def test_memory_cleanup_keeps_running_daily_counts():
+    t = [0.0]
+    rl = MemoryRateLimiter(clock=lambda: t[0])
+    rl.hit("ngay", 1, DAY_SECONDS)
+    for i in range(10_001):
+        rl.hit(f"phut{i}", 1)
+    t[0] = 61.0
+    rl.hit("moi", 1)
+    assert len(rl._windows) == 2 and rl.hit("ngay", 1, DAY_SECONDS)[0] is False
 
 
 def test_env_example_loads_without_errors():
