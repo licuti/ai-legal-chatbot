@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -153,10 +154,12 @@ def prepare_answer(
     reranker: Reranker | None = None,
     resolved: str | None = None,
     small_talk: str | None = None,
+    rephrase: Callable[[str], str] | None = None,
 ) -> Prepared:
     """Truy xuất và kiểm tra căn cứ. Dùng chung cho trả lời một lần và trả lời dạng luồng.
 
     `resolved`: câu hỏi nối tiếp đã viết lại cho đủ nghĩa (app/conversation.py); dùng để tra cứu và trả lời.
+    `rephrase`: khi câu hỏi không tìm ra căn cứ, đổi nó sang thuật ngữ luật để tìm thêm một lần.
     `small_talk`: loại câu xã giao (app/small_talk.py); trả lời ngay, không tra cứu.
     """
     as_of = as_of or date.today()
@@ -174,11 +177,20 @@ def prepare_answer(
     if reason:
         result.handoff = {"recommended": True, "reason": reason, "channel": tenant.handoff or None}
 
-    hits = search(conn, question, fields=tenant.fields, as_of=as_of, limit=settings.retrieval_top_k,
-                  pool=settings.retrieval_pool, embedder=embedder, reranker=reranker,
-                  rrf_k=settings.retrieval_rrf_k, rerank_top=settings.rerank_top_n)
-    if not hits or not _has_basis(hits[0], settings,
-                                       follow_up=result.resolved_question is not None):
+    def find(query: str) -> list[Hit]:
+        """Các đoạn luật cho `query`; rỗng nếu đoạn đứng đầu chưa đủ căn cứ."""
+        found = search(conn, query, fields=tenant.fields, as_of=as_of, limit=settings.retrieval_top_k,
+                       pool=settings.retrieval_pool, embedder=embedder, reranker=reranker,
+                       rrf_k=settings.retrieval_rrf_k, rerank_top=settings.rerank_top_n)
+        follow_up = result.resolved_question is not None
+        return found if found and _has_basis(found[0], settings, follow_up=follow_up) else []
+
+    hits = find(question)
+    if not hits and rephrase:
+        query = rephrase(question)
+        if query != question:
+            hits = find(query)
+    if not hits:
         return Prepared(_no_basis(result), tenant)
 
     sources = [Source(i, f"{h.document_title} - {h.citation}", h.text) for i, h in enumerate(hits, 1)]
@@ -232,9 +244,11 @@ def answer_question(
     reranker: Reranker | None = None,
     resolved: str | None = None,
     small_talk: str | None = None,
+    rephrase: Callable[[str], str] | None = None,
 ) -> ChatResult:
     prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                              embedder=embedder, reranker=reranker, resolved=resolved, small_talk=small_talk)
+                              embedder=embedder, reranker=reranker, resolved=resolved, small_talk=small_talk,
+                              rephrase=rephrase)
     if prepared.request is None:
         return prepared.result
     return finalize_answer(prepared, provider.generate(prepared.request))

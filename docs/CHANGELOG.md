@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### Trả lời tự nhiên hơn
+- Câu hỏi không tìm ra căn cứ được AI đổi sang thuật ngữ luật rồi tìm lại một lần.
+- Chỉ dẫn trả lời: kết luận ngay câu đầu, nói theo tình huống người hỏi, lời thường, ngắn gọn.
+
 ### Nút chat hỏi thử trên trang giới thiệu
 - Trang chủ có nút chat nổi dùng khung chat thật khi đã đặt `PUBLIC_DEMO_KEY`. Cách bật: `deploy/README.md`.
 - Khóa hỏi thử có giới hạn theo ngày cho mỗi người và cho tất cả (`DEMO_VISITOR_DAILY_LIMIT`, `DEMO_TOTAL_DAILY_LIMIT`); hết lượt trả `429 demo_limit_reached` và khung chat mời đăng ký.

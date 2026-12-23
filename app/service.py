@@ -17,7 +17,7 @@ from app.chat import (
     prepare_answer,
 )
 from app.config import Settings
-from app.conversation import Turn, hide_clarifying, resolve_question
+from app.conversation import Turn, hide_clarifying, rephrase_for_search, resolve_question
 from app.db import connect
 from app.embeddings import EmbeddingError, get_embedder, get_reranker
 from app.errors import ApiError
@@ -70,7 +70,8 @@ def handle_chat(
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         try:
             result = answer_question(conn, provider, settings, question=question, tenant=tenant, as_of=as_of,
-                                     embedder=embedder, reranker=reranker, **understood)
+                                     embedder=embedder, reranker=reranker, **understood,
+                                     rephrase=lambda q: rephrase_for_search(provider, q))
         except LLMError as exc:
             log.warning("LLM lỗi: %s", exc)
             raise ApiError(502, "llm_error", "Không tạo được câu trả lời lúc này, vui lòng thử lại.") from exc
@@ -142,7 +143,8 @@ def begin_stream(
         if not tenant.fields:
             raise ApiError(409, "no_fields_enabled", "Tenant chưa bật lĩnh vực tư vấn nào.")
         prepared = prepare_answer(conn, settings, question=question, tenant=tenant, as_of=as_of,
-                                  embedder=embedder, reranker=reranker, **understood)
+                                  embedder=embedder, reranker=reranker, **understood,
+                                  rephrase=lambda q: rephrase_for_search(provider, q))
     return StreamPlan(prepared, tenant_id, session_id, started)
 
 

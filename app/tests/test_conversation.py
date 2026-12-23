@@ -15,6 +15,7 @@ from app.conversation import (
     Turn,
     build_rewrite_prompt,
     hide_clarifying,
+    rephrase_for_search,
     resolve_question,
     split_clarifying,
 )
@@ -178,3 +179,24 @@ def test_stream_with_history(ask):
 
 def test_history_is_limited(ask):
     assert ask(FakeLLM(), question=FULL, history=HISTORY * 21).status_code == 422
+
+
+# ---------------------------------------------------------------- câu đời thường tìm không ra
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (FULL, FULL), ("CÂU HỎI: " + FULL, FULL), ("một\nhai", "xxx"), ("", "xxx"), (LLMError("lỗi"), "xxx")])
+def test_rephrase_is_used_only_when_well_formed(raw, expected):
+    assert rephrase_for_search(FakeLLM(rewrite=raw), "xxx") == expected
+
+
+def test_rephrase_searches_again_but_keeps_the_user_question(ask):
+    llm = FakeLLM()
+    body = ask(llm, question="qwerty zxcvb?").json()
+    assert body["status"] == "answered" and body["citations"] and len(llm.rewrites) == 1
+    assert llm.requests[0].question == "qwerty zxcvb?" and body["resolved_question"] is None
+
+
+def test_clear_question_is_not_rephrased(ask):
+    llm = FakeLLM()
+    assert ask(llm, question=FULL).json()["status"] == "answered" and llm.rewrites == []
