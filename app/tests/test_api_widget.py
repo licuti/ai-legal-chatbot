@@ -142,6 +142,7 @@ def test_widget_js_is_served(client):
 def test_session_returns_disclaimer_and_suggestions(client, tenant, conn):
     body = _session(client, tenant["pk"]).json()
     assert "tham khảo" in body["disclaimer"]
+    assert body["fields"] == ["Lao động"]
     assert body["suggestions"] and not any("bảo hiểm" in q.lower() for q in body["suggestions"])  # chỉ bật lao động
     conn.execute("UPDATE tenant_configs SET disclaimer = 'Câu riêng của tenant.'")
     assert _session(client, tenant["pk"]).json()["disclaimer"] == "Câu riêng của tenant."
@@ -173,7 +174,11 @@ def test_feedback_is_saved_and_can_be_changed(client, tenant, conn, stream):
     assert _feedback(client, token, rid, helpful=False, reason="incomplete").status_code == 200
     row = conn.execute("SELECT feedback, feedback_reason FROM request_log WHERE id = %s", (rid,)).fetchone()
     assert row == {"feedback": -1, "feedback_reason": "incomplete"}
+    sk = {"Authorization": f"Bearer {tenant['sk']}"}
+    reasons = client.get("/v1/tenant/usage", headers=sk).json()["reasons"]
+    assert [(r["reason"], r["n"]) for r in reasons] == [("incomplete", 1)]
     assert _feedback(client, token, rid, helpful=True, reason="incorrect").status_code == 200
+    assert client.get("/v1/tenant/usage", headers=sk).json()["reasons"] == []
     row = conn.execute("SELECT feedback, feedback_reason FROM request_log WHERE id = %s", (rid,)).fetchone()
     assert row == {"feedback": 1, "feedback_reason": None}
     usage = client.get("/v1/tenant/usage", headers={"Authorization": f"Bearer {tenant['sk']}"}).json()["rows"]

@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Quản trị - AI pháp lý</title>
+  <title>Trang đối tác - Rõ Luật</title>
+  <link rel="icon" href="/brand/logo.svg">
+  <link rel="stylesheet" href="/brand/brand.css">
   <link rel="stylesheet" href="/dashboard/app.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Quản trị AI pháp lý</h1>
-    <div id="who" class="who" hidden>
-      <span id="tenant-name"></span>
-      <button id="logout" type="button" class="link">Đăng xuất</button>
-    </div>
-  </header>
   <p id="banner" class="banner" role="status" hidden></p>
 
   <main id="login" class="login">
+    <div class="brandside">
+      <a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a>
+      <h1>Chatbot luật trên trang web của bạn, do bạn điều khiển</h1>
+      <blockquote><cite>Điều 113, Bộ luật Lao động 2019</cite><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></blockquote>
+    </div>
     <section class="card">
       <h2>Đăng nhập</h2>
       <p>Dán khóa bí mật <code>sk_...</code> của bạn. Khóa chỉ được giữ trong tab này (xóa khi đóng tab) và chỉ gửi
@@ -32,51 +32,68 @@
   </main>
 
   <div id="app" class="shell" hidden>
-    <nav id="nav" aria-label="Các mục quản trị">
-      <a href="#tong-quan">Tổng quan</a>
-      <a href="#cau-tra-loi">Câu trả lời</a>
-      <a href="#widget">Widget</a>
-      <a href="#khoa-api">Khóa API</a>
-      <a href="#thanh-toan">Gói và thanh toán</a>
-    </nav>
+    <aside class="side">
+      <a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a>
+      <nav id="nav" aria-label="Các mục quản trị">
+        <a href="#tong-quan"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#home"/></svg>Tổng quan</a>
+        <a href="#widget"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#tune"/></svg>Khung chat</a>
+        <a href="#cau-tra-loi"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#list"/></svg>Câu trả lời</a>
+        <a href="#khoa-api"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#key"/></svg>Khóa và API</a>
+        <a href="#thanh-toan"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#card"/></svg>Gói và hóa đơn</a>
+      </nav>
+      <div id="who" class="who" hidden>
+        <div><b id="tenant-name"></b><span id="tenant-plan"></span></div>
+        <button id="logout" type="button" class="link">Đăng xuất</button>
+      </div>
+    </aside>
 
     <main>
       <div id="tong-quan" class="view" hidden>
-        <section id="setup" class="card" hidden>
-          <h2>Hoàn tất thiết lập</h2>
-          <ul id="setup-list" class="plain setup"></ul>
-        </section>
-
-        <section class="card">
-          <div class="head">
-            <h2>Lượt hỏi đáp</h2>
-            <label for="days" class="sr">Khoảng thời gian</label>
+        <div class="ph">
+          <div><h1>Tổng quan</h1><p id="range"></p></div>
+          <div><label for="days" class="sr">Khoảng thời gian</label>
             <select id="days">
               <option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option>
               <option value="90">90 ngày qua</option>
-            </select>
+            </select></div>
+        </div>
+        <dl id="usage-summary" class="card tiles"></dl>
+        <div class="g2">
+          <section class="card">
+            <h2>Lượt hỏi mỗi ngày</h2>
+            <div id="usage-empty" class="empty" hidden>
+              <p>Chưa có lượt hỏi nào trong khoảng này. Số liệu xuất hiện ngay sau câu hỏi đầu tiên trên khung chat hoặc API.</p>
+            </div>
+            <div id="usage-data" hidden>
+              <ul id="legend" class="legend"></ul>
+              <div id="chart" class="chart" aria-hidden="true"></div>
+              <p id="chart-tip" class="hint tip" aria-hidden="true"></p>
+              <details>
+                <summary>Xem dạng bảng</summary>
+                <div class="scroll">
+                  <table id="usage"><thead><tr><th>Ngày</th><th>Kết quả</th><th class="num">Số lượt</th>
+                    <th class="num">Hữu ích</th><th class="num">Chưa tốt</th><th class="num">Thời gian TB</th></tr></thead>
+                    <tbody></tbody></table>
+                </div>
+              </details>
+            </div>
+          </section>
+          <div>
+            <section id="setup" class="card">
+              <h2>Tình trạng khung chat</h2>
+              <ul id="setup-list" class="plain setup"></ul>
+            </section>
+            <section class="card">
+              <div class="head"><h2>Khách đánh giá chưa tốt</h2><span id="reasons-total" class="badge experimental" hidden></span></div>
+              <p id="reasons-empty" class="hint">Chưa có đánh giá chưa tốt nào trong khoảng này.</p>
+              <ul id="reasons" class="bars"></ul>
+            </section>
           </div>
-          <dl id="usage-summary" class="tiles"></dl>
-          <div id="usage-empty" class="empty" hidden>
-            <p>Chưa có lượt hỏi nào trong khoảng này. Số liệu xuất hiện ngay sau câu hỏi đầu tiên trên widget hoặc API.</p>
-          </div>
-          <div id="usage-data" hidden>
-            <ul id="legend" class="legend"></ul>
-            <div id="chart" class="chart" aria-hidden="true"></div>
-            <p id="chart-tip" class="hint tip" aria-hidden="true"></p>
-            <details>
-              <summary>Xem dạng bảng</summary>
-              <div class="scroll">
-                <table id="usage"><thead><tr><th>Ngày</th><th>Kết quả</th><th class="num">Số lượt</th>
-                  <th class="num">Hữu ích</th><th class="num">Chưa tốt</th><th class="num">Thời gian TB</th></tr></thead>
-                  <tbody></tbody></table>
-              </div>
-            </details>
-          </div>
-        </section>
+        </div>
       </div>
 
       <div id="cau-tra-loi" class="view" hidden>
+        <div class="ph"><div><h1>Câu trả lời</h1><p>Cách chatbot nói với khách và lĩnh vực được phép trả lời.</p></div></div>
         <section class="card">
           <h2>Phong thái và thông báo</h2>
           <form id="config-form">
@@ -108,49 +125,70 @@
       </div>
 
       <div id="widget" class="view" hidden>
+        <div class="ph">
+          <div><h1>Khung chat</h1><p>Thay đổi hiện ngay ở bản xem trước, và có hiệu lực khi bạn dán mã nhúng mới.</p></div>
+        </div>
+        <div class="studio">
+          <div>
         <section class="card">
-          <h2>Domain được nhúng widget</h2>
+          <h2>Trang web được gắn khung chat</h2>
           <ul id="origins" class="plain"></ul>
           <form id="origin-form" class="inline">
-            <label for="origin" class="sr">Domain mới</label>
+            <label for="origin" class="sr">Địa chỉ trang web mới</label>
             <input id="origin" type="url" placeholder="https://www.congty.vn" maxlength="255" required>
-            <button type="submit">Thêm domain</button>
+            <button type="submit">Thêm trang web</button>
           </form>
-          <p class="hint">Phải đúng giao thức và cổng, không có đường dẫn.</p>
+          <p class="hint">Ghi đủ https:// và không kèm đường dẫn phía sau.</p>
         </section>
-
+        <section class="card">
+          <h2>Giao diện</h2>
+          <form id="look-form">
+            <label for="look-title">Tên khung chat</label>
+            <input id="look-title" maxlength="60" placeholder="Hỏi đáp pháp luật">
+            <label for="look-welcome">Lời chào</label>
+            <textarea id="look-welcome" maxlength="300" rows="3"
+              placeholder="Xin chào! Mình giúp tra cứu quy định pháp luật và chỉ rõ điều luật làm căn cứ. Bạn muốn hỏi gì?"></textarea>
+            <label for="look-color">Màu chính</label>
+            <div class="swatches"><span id="swatches" class="swatches"></span><input id="look-color" type="color" value="#1a4fcf" title="Chọn màu khác"></div>
+            <label for="look-side">Vị trí trên trang</label>
+            <select id="look-side"><option value="right">Góc phải</option><option value="left">Góc trái</option></select>
+          </form>
+        </section>
         <section class="card">
           <h2>Mã nhúng</h2>
-          <div class="builder">
-            <form id="look-form">
-              <label for="look-title">Tiêu đề</label>
-              <input id="look-title" maxlength="60" placeholder="Hỏi đáp pháp luật">
-              <label for="look-welcome">Lời chào</label>
-              <textarea id="look-welcome" maxlength="300" rows="3"
-                placeholder="Xin chào! Mình giúp tra cứu quy định pháp luật và chỉ rõ điều luật làm căn cứ. Bạn muốn hỏi gì?"></textarea>
-              <div class="pair">
-                <div><label for="look-color">Màu chủ đạo</label><input id="look-color" type="color" value="#1a56db"></div>
-                <div><label for="look-side">Vị trí</label>
-                  <select id="look-side"><option value="right">Góc phải</option><option value="left">Góc trái</option></select></div>
-              </div>
-            </form>
+          <label for="snippet">Dán đoạn này trước thẻ <code>&lt;/body&gt;</code> của trang web</label>
+          <textarea id="snippet" rows="6" readonly spellcheck="false"></textarea>
+          <p id="snippet-hint" class="hint"></p>
+          <button id="copy-snippet" type="button"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#copy"/></svg>Sao chép mã nhúng</button>
+          <button id="make-pk" type="button" class="secondary">Tạo khóa và điền vào mã</button>
+        </section>
+          </div>
+          <div class="stage" id="stage">
+            <div class="tabs"><button type="button" data-state="chao" aria-pressed="true">Mở đầu</button><button type="button" data-state="traloi" aria-pressed="false">Khi trả lời</button></div>
             <div id="mock" class="mock" aria-hidden="true">
               <div class="mock-panel">
-                <div id="mock-head" class="mock-head"></div>
-                <p id="mock-welcome" class="mock-welcome"></p>
+                <div id="mock-head" class="mock-head"><b id="mock-title"></b><small id="mock-scope"></small></div>
+                <div class="mock-body" data-show="chao">
+                  <p id="mock-welcome"></p>
+                  <div class="mock-sug">Làm đủ một năm được nghỉ phép mấy ngày?</div>
+                  <div class="mock-sug">Nghỉ việc phải báo trước bao lâu?</div>
+                </div>
+                <div class="mock-body" data-show="traloi" hidden>
+                  <p class="me">Làm đủ một năm được nghỉ phép mấy ngày?</p>
+                  <p>Trong điều kiện làm việc bình thường, bạn được <strong>nghỉ 12 ngày làm việc</strong> và hưởng nguyên lương. <span class="n">1</span></p>
+                  <div class="mock-law"><b>Điều 113. Nghỉ hằng năm</b><small>Bộ luật Lao động 2019 (45/2019/QH14)</small>
+                    <p><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></p></div>
+                </div>
                 <div class="mock-input">Nhập câu hỏi của bạn...</div>
               </div>
-              <div id="mock-btn" class="mock-btn"></div>
+              <div id="mock-btn" class="mock-btn"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#chat"/></svg></div>
             </div>
           </div>
-          <label for="snippet">Dán đoạn này trước thẻ <code>&lt;/body&gt;</code> của trang web</label>
-          <textarea id="snippet" rows="4" readonly spellcheck="false"></textarea>
-          <p id="snippet-hint" class="hint"></p>
-          <button id="copy-snippet" type="button">Sao chép mã nhúng</button>
-        </section>
+        </div>
       </div>
 
       <div id="khoa-api" class="view" hidden>
+        <div class="ph"><div><h1>Khóa và API</h1><p>Khóa công khai để gắn khung chat, khóa bí mật để gọi API từ máy chủ của bạn.</p></div></div>
         <section class="card">
           <h2>Khóa API</h2>
           <div id="new-key" class="newkey" hidden>
@@ -179,6 +217,7 @@
       </div>
 
       <div id="thanh-toan" class="view" hidden>
+        <div class="ph"><div><h1>Gói và hóa đơn</h1><p>Đổi gói và xem thông tin chuyển khoản.</p></div></div>
         <section class="card">
           <h2>Gói dịch vụ</h2>
           <p id="price-note" class="hint" hidden>Giá tạm tính, chưa phải giá chính thức.</p>

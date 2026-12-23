@@ -20,6 +20,7 @@ from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 router = APIRouter(tags=["site"])
 
 STATIC = Path(__file__).resolve().parent.parent / "static" / "site"
+IMAGES = {p.name: p for p in (STATIC / "img").glob("*.webp")}
 HEADERS = {**SECURITY_HEADERS, "Cache-Control": "public, max-age=300"}
 SIGNUP_PER_IP_PER_MINUTE = 5
 SIGNUP_TOTAL_PER_MINUTE = 30
@@ -54,6 +55,20 @@ def styles() -> FileResponse:
 @router.get("/site/site.js", include_in_schema=False)
 def script() -> FileResponse:
     return _file("site.js", "application/javascript")
+
+
+@router.get("/site/landing.js", include_in_schema=False)
+def landing_script() -> FileResponse:
+    return _file("landing.js", "application/javascript")
+
+
+@router.get("/site/img/{name}", include_in_schema=False)
+def image(name: str) -> FileResponse:
+    path = IMAGES.get(name)
+    if path is None:
+        raise ApiError(404, "not_found", "Không tìm thấy ảnh.")
+    return FileResponse(path, media_type=f"image/{path.suffix[1:]}",
+                        headers={**HEADERS, "Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/v1/site")

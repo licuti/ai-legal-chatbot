@@ -179,12 +179,17 @@ def customers(_: Admin = Depends(current_admin)) -> dict:
             "  AND p.plan = i.plan AND p.status = 'pending' "
             "  WHERE i.tenant_id = t.id AND i.status = 'unpaid') AS request_billed, "
             "ARRAY(SELECT origin FROM tenant_origins o WHERE o.tenant_id = t.id ORDER BY origin) AS origins, "
-            "u.n AS requests_30d, u.last_at AS last_request_at "
+            "u.n AS requests_30d, u.answered AS answered_30d, u.last_at AS last_request_at, "
+            "ARRAY(SELECT count(r.id)::int FROM generate_series(current_date - 29, current_date, '1 day') d "
+            "  LEFT JOIN request_log r ON r.tenant_id = t.id AND r.created_at >= d "
+            "  AND r.created_at < d + interval '1 day' GROUP BY d ORDER BY d) AS daily "
             "FROM tenants t "
             "LEFT JOIN LATERAL (SELECT contact_name, email, phone FROM signup_requests "
             "  WHERE tenant_id = t.id ORDER BY created_at DESC LIMIT 1) s ON true "
             "LEFT JOIN LATERAL ("
             "  SELECT count(*) FILTER (WHERE created_at >= now() - interval '30 days') AS n, "
+            "  count(*) FILTER (WHERE created_at >= now() - interval '30 days' "
+            "    AND status = 'answered') AS answered, "
             "  max(created_at) AS last_at FROM request_log WHERE tenant_id = t.id) u ON true "
             "ORDER BY t.created_at DESC").fetchall()
     return {"customers": rows}

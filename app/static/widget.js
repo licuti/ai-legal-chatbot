@@ -16,7 +16,7 @@
   function attr(name, fallback) { return script.getAttribute('data-' + name) || fallback; }
   var api = attr('api', new URL(script.src, location.href).origin).replace(/\/+$/, '');
   var title = attr('title', 'Hỏi đáp pháp luật');
-  var color = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(attr('color', '')) ? attr('color') : '#1a56db';
+  var color = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(attr('color', '')) ? attr('color') : '#1a4fcf';
   var side = attr('position') === 'left' ? 'left' : 'right';
   var placeholder = attr('placeholder', 'Nhập câu hỏi của bạn...');
   var welcome = attr('welcome',
@@ -83,6 +83,9 @@
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
 
   var ICONS = {
+    phone: 'M5 4h4l1.500 5-2 1.500a12 12 0 0 0 5 5l1.500-2 5 1.500v4a1.500 1.500 0 0 1-1.600 1.500A16 16 0 0 1 3.500 5.600 1.500 1.500 0 0 1 5 4z',
+    mail: 'M3 6h18v12H3z M3 7l9 6 9-6',
+    link: 'M5 12h14 M13 6l6 6-6 6',
     chat: 'M4 5h16v11H9l-5 4z M8 9h8 M8 12h5',
     close: 'M6 6l12 12 M18 6L6 18',
     down: 'M6 9l6 6 6-6',
@@ -212,74 +215,78 @@
   }
 
   // ---------- Giao diện (Shadow DOM để không đụng CSS của trang chủ) ----------
+  var LAW_FONT = '"Ro Luat Serif",ui-serif,Cambria,"Noto Serif","Times New Roman",serif';
   var css = [
     ':host{all:initial}',
-    '*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
+    '*{box-sizing:border-box;font-family:"Ro Luat Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
     'button{font:inherit;color:inherit;cursor:pointer}',
     'svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}',
     'button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid ' + inkColor + ';outline-offset:2px}',
     '.btn{position:fixed;bottom:20px;' + side + ':20px;width:56px;height:56px;border-radius:50%;border:0;display:grid;place-items:center;' +
       'background:' + color + ';color:' + onColor + ';box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:2147483646}',
     '.btn svg{width:26px;height:26px}',
-    '.panel{position:fixed;bottom:88px;' + side + ':20px;width:400px;max-width:calc(100vw - 24px);height:640px;' +
-      'max-height:calc(100vh - 108px);background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.28);' +
-      'display:none;flex-direction:column;overflow:hidden;z-index:2147483647;color:#1f2937;font-size:15px;line-height:1.55}',
+    '.panel{position:fixed;bottom:88px;' + side + ':20px;width:410px;max-width:calc(100vw - 24px);height:680px;' +
+      'max-height:calc(100vh - 108px);background:#fff;border-radius:16px;box-shadow:0 24px 60px -12px rgba(10,31,89,.42),0 0 0 1px rgba(10,31,89,.08);' +
+      'display:none;flex-direction:column;overflow:hidden;z-index:2147483647;color:#26324d;font-size:15px;line-height:1.6}',
     '.panel.open{display:flex}',
-    '.head{background:' + color + ';color:' + onColor + ';padding:6px 6px 6px 16px;font-weight:600;font-size:16px;display:flex;align-items:center}',
-    '.head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.head{background:' + color + ';color:' + onColor + ';padding:10px 8px 10px 18px;display:flex;align-items:center}',
+    '.head div{flex:1;min-width:0}.head span,.head small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.head span{font:600 18px/1.35 ' + LAW_FONT + '}.head small{font-size:13px;line-height:1.4}.head small:empty{display:none}',
     '.head button{background:none;border:0;width:44px;height:44px;display:grid;place-items:center;border-radius:8px}',
     '.head button:hover{background:rgba(127,127,127,.25)}',
     '.head button:focus-visible{outline-color:' + onColor + ';outline-offset:-4px}',
     '.head button[hidden]{display:none}',
-    '.log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;background:#f3f4f6;position:relative}',
-    '.intro{margin:0 0 16px}.intro p{margin:0 0 12px}',
+    '.log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:20px 18px;background:#fff;position:relative}',
+    '.intro{margin:0 0 18px}.intro p{margin:0 0 16px}',
     '.sug{display:flex;flex-direction:column;gap:8px}',
-    '.sug button{text-align:left;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:10px 12px;min-height:44px;color:' + inkColor + '}',
-    '.sug button:hover{border-color:' + inkColor + '}',
-    '.user{margin:0 0 12px auto;width:fit-content;max-width:85%;background:' + color + ';color:' + onColor + ';padding:9px 13px;border-radius:12px;' +
+    '.sug button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#fff;border:1px solid #c8d2e6;' +
+      'border-radius:10px;padding:10px 13px;min-height:46px;line-height:1.4;color:#0f1a33}',
+    '.sug button svg{flex:none;width:18px;height:18px;color:' + inkColor + '}.sug button:hover{border-color:' + inkColor + ';background:#f3f6fc}',
+    '.user{margin:0 0 18px auto;width:fit-content;max-width:86%;background:#e8effd;color:#0f1a33;padding:10px 14px;border-radius:14px 14px 4px 14px;' +
       'white-space:pre-wrap;overflow-wrap:anywhere}',
-    '.bot{margin:0 0 20px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;overflow-wrap:anywhere}',
-    '.text p{margin:0 0 8px}.text>:last-child{margin-bottom:0}.text .h{font-weight:600;margin-top:12px}.text>.h:first-child{margin-top:0}',
-    '.li{display:flex;gap:8px;margin:0 0 6px}.li.sub{padding-left:18px}.ln{flex:none;min-width:16px;color:#4b5563}.lb{min-width:0}',
-    '.mark,.ref{font-size:12px;line-height:18px;font-weight:600;color:#6b7280;margin-left:2px}',
-    '.ref{display:inline-block;position:relative;min-width:20px;padding:0 5px;border:0;border-radius:5px;background:#e5e7eb;color:' + inkColor + ';text-align:center}',
-    '.ref::after{content:"";position:absolute;inset:-9px -5px}',
-    '.ref:hover{background:' + color + ';color:' + onColor + '}',
-    '.wait{display:flex;align-items:center;gap:10px;color:#4b5563}',
-    '.dots{display:flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:#6b7280;animation:p 1.2s infinite}',
-    '.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}',
-    '@keyframes p{0%,60%,100%{opacity:.25}30%{opacity:1}}',
-    '.sec{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:14px}',
-    '.sec h3{margin:0 0 2px;font-size:14px;font-weight:600}.sec .meta{color:#4b5563;font-size:13px;margin:0 0 6px}',
-    '.cite{border-radius:8px}.cite summary{display:flex;gap:8px;padding:8px 0;min-height:44px;cursor:pointer;list-style:none;align-items:flex-start}',
-    '.cite summary::-webkit-details-marker{display:none}',
-    '.cite summary svg{flex:none;width:16px;height:16px;margin:3px 0 0 auto;color:#6b7280;transition:transform .15s}.cite[open] summary svg{transform:rotate(180deg)}',
-    '.cite .n{flex:none;min-width:20px;height:20px;line-height:20px;margin-top:1px;border-radius:5px;background:#e5e7eb;text-align:center;font-size:12px;font-weight:600;color:' + inkColor + '}',
-    '.cite b{display:block;font-weight:600}.cite small{display:block;color:#4b5563;font-size:13px}',
-    '.cite .ex{margin:0 0 8px 28px;padding:10px 12px;background:#f9fafb;border-radius:8px;white-space:pre-wrap}',
-    '.cite.hit .n{background:' + color + ';color:' + onColor + '}',
-    '.note{margin-top:12px;font-size:13px;color:#78350f;background:#fef3c7;border-radius:8px;padding:8px 10px}',
-    '.hand{margin-top:12px;border:1px solid #f59e0b;border-radius:8px;padding:10px 12px;font-size:14px}.hand b{display:block}',
-    '.hand a{color:' + inkColor + '}.hand div{margin-top:4px}',
-    '.act{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:8px 0 -6px -8px;color:#4b5563;font-size:13px}',
+    '.bot{margin:0 0 28px;overflow-wrap:anywhere}',
+    '.text p{margin:0 0 10px}.text>:last-child{margin-bottom:0}.text strong,.text .h{color:#0f1a33}.text .h{font-weight:600;margin-top:14px}.text>.h:first-child{margin-top:0}',
+    '.li{display:flex;gap:8px;margin:0 0 7px}.li.sub{padding-left:18px}.ln{flex:none;min-width:16px;color:#55617c}.lb{min-width:0}',
+    // Vàng bút dạ chỉ dùng cho căn cứ luật, không đổi theo màu của đối tác.
+    '.mark,.ref,.cite .n{display:inline-block;min-width:21px;height:21px;padding:0 5px;border:0;border-radius:5px;background:#f9de5c;color:#17213a;' +
+      'font-size:12.5px;line-height:21px;font-weight:700;text-align:center}',
+    '.mark,.ref{margin-left:3px}.ref{position:relative}.ref::after{content:"";position:absolute;inset:-12px -8px}.ref:hover{background:#ffcf24}',
+    '.wait{display:grid;gap:10px;color:#55617c}.wait div{display:flex;align-items:center;gap:11px}.wait .on{color:#0f1a33;font-weight:600}',
+    '.wait i{flex:none;width:18px;height:18px;border:2.5px solid #d5ddec;border-radius:50%}.wait .on i{border-top-color:' + inkColor + ';animation:p .8s linear infinite}',
+    '@keyframes p{to{transform:rotate(1turn)}}',
+    '.sec{margin-top:18px}.sec h3{margin:0 0 8px;font-size:14px;font-weight:600;color:#55617c}',
+    '.cite{border:1px solid #dbe1ee;border-radius:10px;margin-top:8px;overflow:hidden}',
+    '.cite summary{display:flex;gap:11px;padding:12px 13px;min-height:44px;cursor:pointer;list-style:none;align-items:flex-start}',
+    '.cite summary::-webkit-details-marker{display:none}.cite summary:focus-visible{outline-offset:-3px}',
+    '.cite summary svg{flex:none;width:18px;height:18px;margin:2px 0 0 auto;color:#55617c;transition:transform .15s}.cite[open] summary svg{transform:rotate(180deg)}',
+    '.cite .n{flex:none}.cite b{display:block;font-weight:600;color:#0f1a33;line-height:1.4}.cite small{display:block;color:#55617c;font-size:13px;line-height:1.5}',
+    '.cite .ex{padding:0 13px 14px 45px;white-space:pre-wrap;color:#0f1a33;font:15.5px/1.68 ' + LAW_FONT + '}',
+    '.cite.hit{border-color:#c9a800;box-shadow:0 0 0 2px #f9de5c}',
+    '.note{margin-top:12px;color:#5b3300;background:#fff1d6;border-radius:10px;padding:13px 15px;font-size:14px}',
+    '.basis{padding:14px 15px;border-radius:10px;background:#fff1d6;color:#5b3300}.basis strong,.basis .h,.basis .ln{color:inherit}',
+    '.fail{padding:14px 15px;border-radius:10px;background:#fdeceb;color:#7c1a14}',
+    '.hand{margin-top:14px;font-size:15px}.hand>b{display:block;color:#0f1a33}.hand>div{margin-top:3px}',
+    '.hand .ch{display:flex;align-items:center;gap:11px;min-height:50px;margin-top:8px;padding:8px 14px;border:1px solid #c8d2e6;border-radius:10px;color:#0f1a33;' +
+      'font-weight:600;text-decoration:none}.hand a.ch:hover{border-color:' + inkColor + ';background:#f3f6fc}.hand .ch small{display:block;font-size:13px;font-weight:400;color:#55617c}.hand .ch svg{flex:none}',
+    '.act{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:10px 0 0 -11px;color:#55617c;font-size:13px}',
     '.act button{border:0;background:none;min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:8px}',
-    '.act button:hover{background:#f3f4f6}.act button[aria-pressed=true]{color:' + inkColor + ';background:#e5e7eb}',
+    '.act button:hover{background:#eef2fa}.act button[aria-pressed=true]{color:' + inkColor + ';background:#e8effd}',
     '.act svg{width:18px;height:18px}.act span{margin-left:auto}',
-    '.why{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}.why p{flex-basis:100%;margin:0}',
-    '.pill{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 12px;min-height:44px;font-size:14px}',
-    '.pill:hover{border-color:#6b7280}.gap{margin-top:10px}',
-    '.foot{font-size:12px;line-height:1.4;color:#4b5563;padding:0 14px 10px;background:#fff}',
-    '.form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 8px;border-top:1px solid #e5e7eb;background:#fff}',
-    'textarea{flex:1;min-width:0;resize:none;height:44px;max-height:132px;border:1px solid #9ca3af;border-radius:8px;padding:10px 12px;font-size:15px;line-height:22px;color:#1f2937;background:#fff}',
-    'textarea::placeholder{color:#6b7280}textarea:focus{outline:2px solid ' + inkColor + ';outline-offset:-1px}',
-    '.send{flex:none;width:44px;height:44px;border:0;border-radius:8px;background:' + color + ';color:' + onColor + ';display:grid;place-items:center}',
-    '.send[disabled]{background:#e5e7eb;color:#6b7280;cursor:default}',
-    '.count{font-size:12px;color:#4b5563;padding:0 14px 4px;background:#fff}.count[hidden]{display:none}',
+    '.why{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:14px}.why p{flex-basis:100%;margin:0}',
+    '.pill{border:1px solid #c3ccde;background:#fff;color:#0f1a33;border-radius:8px;padding:8px 14px;min-height:44px;font-size:14px;font-weight:600}',
+    '.pill:hover{border-color:#8b96af}.gap{margin-top:12px}',
+    '.foot{font-size:12.5px;line-height:1.5;color:#55617c;padding:0 16px 12px;background:#fff;text-align:center}',
+    '.form{display:flex;gap:8px;align-items:flex-end;padding:12px 14px 8px;border-top:1px solid #dbe1ee;background:#fff}',
+    'textarea{flex:1;min-width:0;resize:none;height:46px;max-height:132px;border:1px solid #8b96af;border-radius:8px;padding:11px 13px;font-size:15px;line-height:22px;color:#0f1a33;background:#fff}',
+    'textarea::placeholder{color:#626e88}textarea:focus{outline:2px solid ' + inkColor + ';outline-offset:-1px}',
+    '.send{flex:none;width:46px;height:46px;border:0;border-radius:8px;background:' + color + ';color:' + onColor + ';display:grid;place-items:center}',
+    '.send[disabled]{background:#e3e8f3;color:#626e88;cursor:default}',
+    '.count{font-size:12.5px;color:#55617c;padding:0 16px 4px;background:#fff}.count[hidden]{display:none}',
     '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}',
     // Điện thoại: chiếm trọn màn hình; chữ ô nhập 16px để iOS không tự phóng to.
     '@media(max-width:480px){.panel{inset:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0}' +
-      '.panel.open~.btn{display:none}textarea{font-size:16px}.head{padding-top:max(6px,env(safe-area-inset-top))}' +
-      '.foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}}',
+      '.panel.open~.btn{display:none}textarea{font-size:16px}.head{padding-top:max(10px,env(safe-area-inset-top))}' +
+      '.foot{padding-bottom:max(12px,env(safe-area-inset-bottom))}}',
     '@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}'
   ].join('');
 
@@ -292,8 +299,9 @@
   var sendBtn = iconButton('send', 'send', 'Gửi câu hỏi', function () { if (current) current.abort(); else submit(); });
   var foot = el('div', { class: 'foot', text: DEFAULT_DISCLAIMER });
   var freshBtn = iconButton('fresh', 'fresh', 'Cuộc trò chuyện mới', startOver);
+  var scope = el('small');
   var panel = el('div', { class: 'panel', role: 'dialog', 'aria-label': title }, [
-    el('div', { class: 'head' }, [el('span', { text: title }), freshBtn, iconButton('close', 'close', 'Đóng', close)]),
+    el('div', { class: 'head' }, [el('div', {}, [el('span', { text: title }), scope]), freshBtn, iconButton('close', 'close', 'Đóng', close)]),
     log, status, el('div', { class: 'form' }, [input, sendBtn]), count, foot
   ]);
   var toggle = iconButton('btn', 'chat', 'Mở ' + title.charAt(0).toLowerCase() + title.slice(1), function () {
@@ -321,7 +329,7 @@
     var list = turns.length || current ? [] : suggestionList();
     if (list.length) {
       intro.appendChild(el('div', { class: 'sug' }, list.map(function (q) {
-        return el('button', { type: 'button', text: q, click: function () { submit(q); } });
+        return el('button', { type: 'button', click: function () { submit(q); } }, [el('span', { text: q }), icon('link')]);
       })));
     }
     log.insertBefore(intro, log.firstChild);
@@ -336,9 +344,9 @@
     var href = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? 'mailto:' + value
       : /^\+?[\d\s().-]{8,20}$/.test(value) ? 'tel:' + value.replace(/[^\d+]/g, '')
         : /^https?:\/\/\S+$/i.test(value) ? value : null;
-    var line = el('div', { text: name + ': ' });
-    line.appendChild(href ? el('a', { href: href, target: '_blank', rel: 'noopener noreferrer', text: value }) : document.createTextNode(value));
-    return line;
+    var body = [icon(!href || href.indexOf('http') === 0 ? 'link' : href.indexOf('tel:') === 0 ? 'phone' : 'mail'),
+      el('span', {}, [el('small', { text: name }), el('span', { text: value })])];
+    return href ? el('a', { class: 'ch', href: href, target: '_blank', rel: 'noopener noreferrer' }, body) : el('div', { class: 'ch' }, body);
   }
 
   function citations(r) {
@@ -359,6 +367,7 @@
         el('div', { class: 'ex', text: c.text_excerpt + (c.text_excerpt.length >= 400 ? '…' : '') })
       ]));
     });
+    if (items.length) items[0].open = true;  // người hỏi ít khi tự bấm mở, nên cho thấy ngay nguyên văn
     function openCite(i) {
       items.forEach(function (d, k) { d.classList.toggle('hit', k === i); });
       items[i].open = true;
@@ -378,7 +387,7 @@
   }
 
   function actions(turn, cites) {
-    var r = turn.r, said = el('span', { role: 'status' }), why = el('div', { class: 'why', hidden: '' });
+    var r = turn.r, said = el('span', { role: 'status', text: cites.items.length ? 'Áp dụng quy định ngày ' + viDate(r.as_of) : '' }), why = el('div', { class: 'why', hidden: '' });
     var up, down;
     function mark() {
       up.setAttribute('aria-pressed', String(turn.vote === 1)); down.setAttribute('aria-pressed', String(turn.vote === -1));
@@ -416,6 +425,7 @@
   function renderAnswer(box, turn) {
     var r = turn.r, cites = citations(r), text = el('div', { class: 'text' });
     clear(box);
+    if (r.status === 'insufficient_basis') text.className = 'text basis';
     renderText(text, r.answer, cites.button);
     box.appendChild(text);
 
@@ -437,8 +447,7 @@
     }
     if (cites.items.length) {
       box.appendChild(el('div', { class: 'sec' }, [
-        el('h3', { text: 'Căn cứ pháp lý' }),
-        el('p', { class: 'meta', text: 'Theo quy định áp dụng tại ngày ' + viDate(r.as_of) })
+        el('h3', { text: 'Căn cứ pháp lý' })
       ].concat(cites.items)));
     }
     if (r.warnings && r.warnings.length) box.appendChild(el('div', { class: 'note', text: r.warnings.join(' ') }));
@@ -447,7 +456,7 @@
 
   function renderError(box, question, e) {
     clear(box);
-    box.appendChild(el('div', { text: friendly(e) }));
+    box.appendChild(el('div', { class: 'fail', text: friendly(e) }));
     if (e.status !== 403 && e.status !== 422) {
       box.appendChild(el('button', { class: 'pill gap', type: 'button', text: 'Thử lại', click: function () {
         if (current) return;
@@ -483,8 +492,9 @@
     setBusy(controller);
     renderIntro();
     var question = addQuestion(q), box = addAnswer(), streamed = '', live = null, follow = true;
-    box.appendChild(el('div', { class: 'wait' }, [el('div', { class: 'dots' }, [el('i'), el('i'), el('i')]),
-      el('span', { text: 'Đang tra cứu văn bản luật…' })]));
+    box.appendChild(el('div', { class: 'wait' }, [
+      el('div', { class: 'on' }, [el('i'), el('span', { text: 'Đang tìm điều luật liên quan' })]),
+      el('div', {}, [el('i'), el('span', { text: 'Viết câu trả lời và đối chiếu căn cứ' })])]));
     status.textContent = 'Đang tra cứu văn bản luật';
 
     // Giữ câu hỏi ở đầu khung để đọc câu trả lời từ trên xuống; ngừng khi người dùng tự cuộn.
@@ -523,12 +533,26 @@
   }
 
   function resize() {
-    input.style.height = '44px';
+    input.style.height = '46px';
     if (isOpen()) input.style.height = Math.min(132, input.scrollHeight + 2) + 'px';
     sendBtn.disabled = !current && !input.value.trim();
     var near = input.value.length > MAX_LEN * 0.8;
     count.hidden = !near;
     if (near) count.textContent = input.value.length + '/' + MAX_LEN + ' ký tự';
+  }
+
+  // Phông tải khi mở khung lần đầu; tên riêng để không đụng phông của trang chủ. Trang chủ chặn bằng CSP thì dùng phông máy.
+  var fontsAsked = false;
+  function loadFonts() {
+    if (fontsAsked || typeof FontFace === 'undefined') return;
+    fontsAsked = true;
+    var vi = 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB';
+    [['Ro Luat Sans', 'be-vietnam-pro-400', '400'], ['Ro Luat Sans', 'be-vietnam-pro-600', '600'], ['Ro Luat Serif', 'literata', '400 700']].forEach(function (f) {
+      ['latin', 'vietnamese'].forEach(function (part) {
+        var d = { weight: f[2], display: 'swap' }; if (part === 'vietnamese') d.unicodeRange = vi;
+        document.fonts.add(new FontFace(f[0], 'url("' + api + '/brand/' + f[1] + '-' + part + '.woff2")', d));
+      });
+    });
   }
 
   // ---------- Đóng mở ----------
@@ -542,13 +566,14 @@
     if (isPhone()) panel.setAttribute('aria-modal', 'true'); else panel.removeAttribute('aria-modal');
   }
   function open() {
-    panel.classList.add('open'); toggle.setAttribute('aria-expanded', 'true');
+    loadFonts(); panel.classList.add('open'); toggle.setAttribute('aria-expanded', 'true');
     clear(toggle); toggle.appendChild(icon('down'));
     fitViewport(); resize();
     if (isPhone()) log.focus(); else input.focus();
     if (turns.length && !current) { var qs = log.querySelectorAll('.user'); if (qs.length) log.scrollTop = qs[qs.length - 1].offsetTop - 12; }
     ensureToken(false).then(function () {
       if (config.disclaimer) foot.textContent = config.disclaimer;
+      scope.textContent = (config.fields || []).join(', ');
       if (!turns.length && !current) renderIntro();
     }).catch(function (e) {
       if (!turns.length && !current && e.status === 403) {

@@ -198,6 +198,15 @@ def test_usage_totals_cover_all_customers(conn, owner):
     assert sum(r["n"] for r in d["rows"]) == 3 and [(t["name"], t["n"]) for t in d["top"]] == [("B", 2), ("A", 1)]
 
 
+def test_customers_have_thirty_day_trend(conn, owner):
+    tid = admin.create_tenant(conn, "A", ["lao_dong"], [])
+    for status, days in (("answered", 0), ("failed", 0), ("answered", 29), ("answered", 40)):
+        conn.execute("INSERT INTO request_log (tenant_id, status, latency_ms, created_at) "
+                     "VALUES (%s, %s, 1000, now() - make_interval(days => %s))", (tid, status, days))
+    c = owner.get(f"{API}/customers").json()["customers"][0]
+    assert len(c["daily"]) == 30 and c["daily"][-1] == 2 and sum(c["daily"]) >= 2 and c["answered_30d"] == 2
+
+
 # ---------------------------------------------------------------- Tài khoản và tệp tĩnh
 
 def test_account_rules(app_env, conn):

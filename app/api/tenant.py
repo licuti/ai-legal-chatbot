@@ -184,4 +184,10 @@ def usage(days: int = 30, principal: Principal = Depends(authenticate)) -> dict:
             "count(*) FILTER (WHERE feedback = -1) AS unhelpful "
             "FROM request_log WHERE tenant_id = %s AND created_at >= now() - make_interval(days => %s) "
             "GROUP BY 1, 2 ORDER BY 1, 2", (principal.tenant_id, days)).fetchall()
-    return {"days": days, "rows": [{**r, "day": r["day"].isoformat()} for r in rows]}
+        reasons = conn.execute(
+            "SELECT created_at::date AS day, coalesce(feedback_reason, 'none') AS reason, count(*) AS n "
+            "FROM request_log WHERE tenant_id = %s AND feedback = -1 "
+            "AND created_at >= now() - make_interval(days => %s) "
+            "GROUP BY 1, 2 ORDER BY 1, 2", (principal.tenant_id, days)).fetchall()
+    return {"days": days, "rows": [{**r, "day": r["day"].isoformat()} for r in rows],
+            "reasons": [{**r, "day": r["day"].isoformat()} for r in reasons]}

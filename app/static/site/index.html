@@ -3,84 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI pháp lý: hỏi đáp luật có dẫn điều khoản cho trang web của bạn</title>
+  <title>Rõ Luật: chatbot luật có dẫn điều khoản cho trang web của bạn</title>
   <meta name="description" content="Chatbot hỏi đáp pháp luật Việt Nam để gắn vào trang web, mỗi câu trả lời dẫn đúng điều luật làm căn cứ.">
+  <link rel="icon" href="/brand/logo.svg">
+  <link rel="stylesheet" href="/brand/brand.css">
   <link rel="stylesheet" href="/site/site.css">
 </head>
 <body>
-  <a class="skip" href="#noi-dung">Tới nội dung chính</a>
-  <header class="bar">
-    <a class="brand" href="/">AI pháp lý</a>
-    <nav aria-label="Chính">
-      <a class="wide" href="/#cach-tra-loi">Cách trả lời</a>
-      <a class="wide" href="/#goi">Gói dịch vụ</a>
-      <a href="/dashboard">Đăng nhập</a>
-      <a class="cta" href="/dang-ky">Đăng ký dùng thử</a>
-    </nav>
-  </header>
-
-  <main id="noi-dung">
-    <section class="hero">
-      <div class="pitch">
-        <h1>Khách hỏi luật, trang web của bạn trả lời kèm đúng điều khoản</h1>
-        <p class="lead">Chatbot tra cứu pháp luật Việt Nam cho công ty luật, phần mềm nhân sự và phòng nhân sự. Gắn vào trang web bằng một dòng mã.</p>
-        <form id="try" class="try" hidden>
-          <label for="try-q">Hỏi thử ngay</label>
-          <div><input id="try-q" maxlength="500" placeholder="Thời gian thử việc tối đa là bao lâu?"><button type="submit">Hỏi</button></div>
-        </form>
-        <p class="go"><a class="cta" href="/dang-ky">Đăng ký dùng thử</a></p>
-      </div>
-
-      <figure class="proof">
-        <div class="law">
-          <h2>Điều 113. Nghỉ hằng năm</h2>
-          <p>1. Người lao động làm việc đủ 12 tháng cho một người sử dụng lao động thì được nghỉ hằng năm, hưởng nguyên lương theo hợp đồng lao động như sau:</p>
-          <p class="pt"><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></p>
-          <p class="pt">b) 14 ngày làm việc đối với người lao động chưa thành niên, lao động là người khuyết tật, người làm nghề, công việc nặng nhọc, độc hại, nguy hiểm;</p>
-        </div>
-        <div class="chat">
-          <p class="q">Tôi làm văn phòng đủ một năm thì được nghỉ phép mấy ngày?</p>
-          <p class="a">Bạn được nghỉ 12 ngày làm việc, hưởng nguyên&nbsp;lương.&nbsp;<b>1</b><small><b>1</b> Điều 113, Bộ luật Lao động 2019</small></p>
-        </div>
-        <figcaption>Minh họa một câu trả lời. Người hỏi bấm vào số để đọc nguyên văn điều luật.</figcaption>
-      </figure>
-    </section>
-
-    <section id="cach-tra-loi" class="band">
-      <h2>Chatbot chỉ nói điều luật có nói</h2>
-      <dl class="rules">
-        <div><dt>Tìm được căn cứ</dt><dd>Trả lời bằng lời dễ hiểu, gắn số vào từng ý. Mỗi số mở ra điều luật tương ứng và ngày có hiệu lực.</dd></div>
-        <div><dt>Không đủ căn cứ</dt><dd>Nói rõ là chưa đủ căn cứ và gợi ý người hỏi nêu thêm tình huống, thay vì đoán.</dd></div>
-        <div><dt>Vụ việc rủi ro cao</dt><dd>Với khởi kiện, hình sự hay tranh chấp đất, chatbot đưa số điện thoại hoặc email người tư vấn của bạn.</dd></div>
-      </dl>
-    </section>
-
-    <section class="band">
-      <h2>Lĩnh vực đang có</h2>
-      <p class="sub">Lĩnh vực thử nghiệm đã có dữ liệu luật nhưng chưa được luật sư xác nhận. Widget báo rõ điều này dưới câu trả lời.</p>
-      <ul id="fields" class="fields"><li>Đang tải danh sách…</li></ul>
-    </section>
-
-    <section class="band">
-      <h2>Từ đăng ký đến khi chạy</h2>
-      <ol class="steps">
-        <li><b>Gửi đăng ký.</b> Cho biết trang web và lĩnh vực bạn cần.</li>
-        <li><b>Nhận khóa qua email.</b> Chúng tôi duyệt và tạo tài khoản với trang web bạn đã khai.</li>
-        <li><b>Dán một dòng mã.</b> Trang quản trị tạo sẵn mã theo màu và lời chào bạn chọn.
-          <code>&lt;script src="https://…/widget.js" data-key="pk_live_…" async&gt;&lt;/script&gt;</code></li>
-      </ol>
-    </section>
-
-    <section id="goi" class="band">
-      <h2>Gói dịch vụ</h2>
-      <p id="price-note" hidden>Giá tạm tính, chưa phải giá chính thức.</p>
-      <div id="plans" class="plans"></div>
-    </section>
-  </main>
-  <footer class="foot">
-    <p>Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p>
-    <p><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></p>
-  </footer>
-  <script src="/site/site.js"></script>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<div class="top"><div class="wrap"><header class="bar"><a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a><nav aria-label="Chính"><a href="#cach">Cách trả lời</a><a href="#capnhat">Cập nhật luật</a><a href="#gan">Cách gắn</a><a href="#gia">Gói dịch vụ</a></nav><a class="btn ghost" href="/dashboard">Đăng nhập</a><a class="btn gold" href="/dang-ky">Dùng thử</a></header>
+<div class="hero"><div class="tx1"><h1>Khách hỏi luật, trang web của bạn trả lời kèm đúng điều khoản</h1><p>Chatbot tra cứu pháp luật Việt Nam cho công ty luật, phần mềm nhân sự và phòng nhân sự. Gắn bằng một dòng mã.</p><div class="acts"><a class="btn gold" href="/dang-ky">Đăng ký dùng thử</a><a class="btn ghost" href="#cach">Xem cách trả lời</a></div><form id="try" class="try" hidden><label for="try-q">Hỏi thử ngay</label><div><input id="try-q" maxlength="500" placeholder="Thời gian thử việc tối đa là bao lâu?"><button class="btn gold" type="submit">Hỏi</button></div></form></div><div class="ph1"><img src="/site/img/trao-doi.webp" width="1100" height="900" alt="Hai người cùng xem và ký giấy tờ trên bàn làm việc" fetchpriority="high"><p class="fl1">Nghỉ việc phải báo trước bao lâu?</p><div class="fl2"><b>Ít nhất 45 ngày với hợp đồng không xác định thời hạn.</b><small>Điều 35, Bộ luật Lao động 2019</small><q><span class="sw1">a) Ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn;</span></q></div></div></div></div></div>
+<main id="noi-dung"><div class="wrap"><section class="desk" aria-label="Thử một câu hỏi mẫu"><div class="ask"><h2>Chọn một câu hỏi mẫu</h2><div id="qs"></div></div>
+<div class="mid"><h2>Câu trả lời</h2><p class="q" id="dq"></p><p class="a" id="da"></p><div class="meta"><div><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#check"/></svg>Câu trả lời mẫu, dẫn từ nguyên văn điều luật</div><div><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#clock"/></svg>Bản luật áp dụng từ 01/07/2026</div></div></div>
+<div class="page"><p class="doc">Bộ luật Lao động 2019, số 45/2019/QH14</p><h3 id="lt"></h3><div class="tx" id="lx" tabindex="0" role="region" aria-label="Nguyên văn điều luật"></div></div></section></div>
+<section class="sec" id="cach"><div class="wrap"><div class="hd"><h2>Trả lời khi có căn cứ, nói thẳng khi chưa có</h2><p>Mỗi câu trả lời được đối chiếu với điều luật đã tìm thấy trước khi gửi tới khách của bạn.</p></div><div class="cases"><div class="case big"><h3>Đủ căn cứ thì dẫn nguyên văn</h3><p>Điều luật nằm ngay dưới câu trả lời, khách không phải bấm đi đâu để kiểm tra.</p><div class="in"><p class="me">Tôi sắp sinh con thứ hai, được nghỉ mấy tháng?</p><div class="an"><p>Sinh con thứ hai, lao động nữ được <strong>nghỉ thai sản 07 tháng</strong>. <span class="n">1</span></p></div><div class="srcs"><details class="src" open><summary><span class="n">1</span><span><b>Điều 139. Nghỉ thai sản</b><small>Bộ luật Lao động 2019 (45/2019/QH14), hiệu lực từ 01/01/2021, bản sửa đổi áp dụng từ 01/07/2026</small></span><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#down"/></svg></summary><blockquote>1. Lao động nữ được nghỉ thai sản trước và sau khi sinh con là 06 tháng; <mark>trường hợp sinh con thứ hai, lao động nữ được nghỉ thai sản trước và sau khi sinh con là 07 tháng;</mark> thời gian nghỉ trước khi sinh không quá 02 tháng.</blockquote></details></div></div></div>
+<div class="case"><h3>Thiếu dữ kiện thì hỏi lại</h3><p>Chatbot hỏi đúng điều còn thiếu.</p><div class="in"><b>Công việc của bạn thuộc nhóm nào?</b><ul class="sug"><li>Quản lý doanh nghiệp<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#right"/></svg></li><li>Cần trình độ từ cao đẳng trở lên<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#right"/></svg></li></ul></div></div>
+<div class="case"><h3>Vụ việc rủi ro cao thì chuyển cho bạn</h3><p>Khởi kiện, hình sự, tranh chấp: khách thấy ngay liên hệ của người tư vấn.</p><div class="in"><div class="contact"><span><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#phone"/></svg>1900 0000, giờ hành chính</span><span><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#mail"/></svg>tuvan@congty.example</span></div></div></div></div></div></section>
+<section class="sec tint"><div class="wrap"><div class="hd"><h2>Dành cho nơi ngày nào cũng có người hỏi luật</h2></div><div class="uw"><div class="uc l"><img loading="lazy" src="/site/img/cong-ty-luat.webp" width="1000" height="1000" alt="Người tư vấn chỉ vào giấy tờ cùng khách"><p class="bq">Tôi bị cho nghỉ việc, có được trả tiền phép còn dư không?</p><div class="b"><h3>Công ty luật</h3><p>Trả lời câu hỏi cơ bản ngoài giờ, chuyển vụ việc cần luật sư về đúng số điện thoại của bạn.</p></div></div>
+<div class="uc r"><img loading="lazy" src="/site/img/phan-mem.webp" width="700" height="700" alt="Người dùng máy tính xách tay"><div class="b"><p class="bq">Làm thêm đêm chủ nhật thì tính lương thế nào?</p><h3>Phần mềm nhân sự</h3><p>Gọi API từ máy chủ của bạn và hiện câu trả lời ngay trong màn hình tính lương.</p></div></div>
+<div class="uc r"><img loading="lazy" src="/site/img/phong-nhan-su.webp" width="700" height="700" alt="Người điền giấy tờ bằng bút"><div class="b"><p class="bq">Sinh con thứ hai được nghỉ mấy tháng?</p><h3>Phòng nhân sự</h3><p>Nhân viên tự tra trên trang nội bộ, câu trả lời giống nhau cho mọi người.</p></div></div></div></div></section>
+<section class="sec" id="capnhat"><div class="wrap"><div class="hd"><h2>Luật sửa đổi, câu trả lời đổi theo đúng ngày</h2><p>Mỗi lần sửa đổi được lưu thành một phiên bản riêng. Chọn một mốc để xem nghỉ thai sản được quy định thế nào ở thời điểm đó.</p></div><div class="time"><ol id="tl"></ol><div class="body" aria-live="polite"><span class="tag" id="tt"></span><h3>Điều 139. Nghỉ thai sản</h3><blockquote id="tx"></blockquote></div></div></div></section>
+<section class="band"><img loading="lazy" src="/site/img/gia-sach.webp" alt=""><div class="wrap"><h2>Không tìm thấy điều luật thì không trả lời đại</h2><p>Chatbot chỉ trả lời từ văn bản luật đã nạp vào hệ thống. Khi căn cứ chưa đủ, khách được báo rõ và được gợi ý hỏi lại, thay vì nhận một câu nghe có vẻ đúng.</p></div></section>
+<section class="sec tint" id="gan"><div class="wrap"><div class="hd"><h2>Gắn vào trang web trong ba bước</h2><p>Đổi màu bên dưới để xem khung chat theo thương hiệu của bạn.</p></div><div class="build"><ol class="stp"><li><h3>Đăng ký và khai trang web</h3><p>Chúng tôi duyệt, tạo tài khoản rồi gửi khóa cho bạn.</p></li><li><h3>Chọn màu và lời chào</h3><p>Khung chat mang tên và màu của bạn.</p><div class="cols" id="cols"><button type="button" class="c0" data-c="#1a4fcf" aria-label="Xanh dương" title="Xanh dương" aria-pressed="true"></button><button type="button" class="c1" data-c="#0b6b4f" aria-label="Xanh lá" title="Xanh lá" aria-pressed="false"></button><button type="button" class="c2" data-c="#7a1838" aria-label="Đỏ mận" title="Đỏ mận" aria-pressed="false"></button><button type="button" class="c3" data-c="#26262b" aria-label="Đen" title="Đen" aria-pressed="false"></button></div></li><li><h3>Dán một dòng mã</h3><p>Đặt trước thẻ đóng body của trang.</p><p class="code">&lt;script src="https://…/widget.js"<br>&nbsp; data-key="pk_live_…"<br>&nbsp; data-color="<em id="cc">#1a4fcf</em>" async&gt;&lt;/script&gt;</p></li></ol><div class="br"><div class="u"><i></i><i></i><i></i><span>www.congtyban.example</span></div><div class="s"><img loading="lazy" src="/site/img/trang-mau.webp" width="1200" height="600" alt="Trang web mẫu của một công ty"><div class="tt"><b>Công ty của bạn</b><i></i><i></i><i></i></div><div class="wd-host" aria-hidden="true"><div class="w" id="wd"><header><div><b>Hỏi luật cùng công ty bạn</b><small>Lao động, Bảo hiểm xã hội</small></div></header>
+<div class="log"><div class="an"><p>Xin chào! Mình giúp tra cứu quy định về lao động và bảo hiểm xã hội, kèm nguyên văn điều luật. Bạn muốn hỏi gì?</p></div><ul class="sug"><li>Làm đủ một năm được nghỉ phép mấy ngày?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#right"/></svg></li><li>Nghỉ việc phải báo trước bao lâu?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#right"/></svg></li><li>Làm thêm ngày lễ được trả bao nhiêu?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#right"/></svg></li></ul></div><div class="bottom"><span class="fake">Nhập câu hỏi của bạn</span><span class="go"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#send"/></svg></span></div></div></div></div></div></div></div></section>
+<section class="sec"><div class="wrap"><div class="hd"><h2>Biết chatbot đang trả lời tốt đến đâu</h2><p>Trang quản trị cho thấy bao nhiêu câu có căn cứ, bao nhiêu câu phải chuyển người và khách đánh giá ra sao.</p></div><div><img class="shot" loading="lazy" src="/site/img/trang-doi-tac.webp" width="1440" height="900" alt="Trang quản trị của đối tác với số liệu mẫu"></div></div></section>
+<section class="sec tint"><div class="wrap"><div class="hd"><h2>Lĩnh vực đang có</h2><p>Lĩnh vực thử nghiệm đã có dữ liệu luật nhưng chưa được luật sư xác nhận. Khung chat báo rõ điều này.</p></div><ul id="fields" class="fd"><li>Đang tải danh sách…</li></ul></div></section>
+<section class="sec" id="gia"><div class="wrap"><div class="hd"><h2>Gói dịch vụ</h2><p id="price-note" hidden>Giá tạm tính, chưa phải giá chính thức.</p></div><div class="scr"><table id="plans" class="pr"></table></div></div></section>
+<section class="wrap faq fq"><img loading="lazy" src="/site/img/sach-but.webp" width="900" height="900" alt="Chồng sách cạnh cuốn sổ và cây bút"><div><h2 class="q1">Câu hỏi thường gặp</h2><details open><summary>Chatbot có thay luật sư không?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#down"/></svg></summary><p>Không. Chatbot giúp tra cứu quy định và chỉ ra điều luật liên quan. Vụ việc cụ thể vẫn cần người tư vấn, và chatbot chuyển khách sang liên hệ của bạn khi gặp vụ việc rủi ro cao.</p></details><details><summary>Hội thoại của khách có được lưu không?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#down"/></svg></summary><p>Máy chủ không lưu hội thoại. Cuộc hỏi chỉ nằm trong trình duyệt của khách và mất khi đóng tab.</p></details><details><summary>Tôi có cần lập trình viên không?<svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#down"/></svg></summary><p>Gắn khung chat thì chỉ cần dán một dòng mã. Gọi API từ hệ thống của bạn thì cần lập trình viên.</p></details></div></section>
+<div class="wrap pre"><section class="end"><img loading="lazy" src="/site/img/thanh-pho.webp" alt=""><h2>Thử trên trang web của bạn trước khi quyết định</h2><div class="acts"><a class="btn gold" href="/dang-ky">Đăng ký dùng thử</a></div></section></div>
+</main>
+<footer><div class="wrap"><div class="g"><div><a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a><p>Hỏi đáp pháp luật có dẫn điều khoản.</p></div><div><b>Sản phẩm</b><ul><li><a href="#cach">Cách trả lời</a></li><li><a href="#gan">Cách gắn</a></li><li><a href="#gia">Gói dịch vụ</a></li></ul></div><div><b>Tài khoản</b><ul><li><a href="/dashboard">Đăng nhập</a></li><li><a href="/dang-ky">Đăng ký dùng thử</a></li></ul></div><div><b>Pháp lý</b><ul><li><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></li></ul></div></div><p class="l">Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p></div></footer>
+<script src="/site/site.js"></script>
+<script src="/site/landing.js"></script>
 </body>
 </html>

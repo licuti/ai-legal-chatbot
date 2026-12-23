@@ -6,6 +6,7 @@
   var UI = DashUI, el = UI.el, clear = UI.clear, fmt = UI.fmt, GROUPS = UI.GROUPS, groupOf = UI.groupOf,
     isoDay = UI.isoDay, viDay = UI.viDay, percent = UI.percent, vnd = UI.vnd;
   var lastPk = null, tenant = null, keyList = null;
+  var REASONS = { incorrect: 'Sai nội dung', incomplete: 'Thiếu thông tin', unclear: 'Khó hiểu', other: 'Lý do khác', none: 'Không nêu lý do' };
 
   function store(k, v) {
     try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* bỏ qua */ }
@@ -106,13 +107,13 @@
 
   function renderOrigins(list) {
     var ul = $('origins'); clear(ul);
-    if (!list.length) ul.appendChild(el('li', { class: 'hint', text: 'Chưa có domain nào nên widget chưa chạy được. Thêm địa chỉ trang web của bạn bên dưới.' }));
+    if (!list.length) ul.appendChild(el('li', { class: 'hint', text: 'Chưa có trang web nào nên khung chat chưa chạy được. Thêm địa chỉ trang web của bạn bên dưới.' }));
     list.forEach(function (o) {
       var b = el('button', { type: 'button', class: 'secondary', text: 'Xóa' });
       b.setAttribute('aria-label', 'Xóa ' + o);
       b.addEventListener('click', function () {
-        if (!confirm('Xóa ' + o + '? Widget trên trang này sẽ ngừng hoạt động.')) return;
-        guard(api('DELETE', '/v1/tenant/origins?origin=' + encodeURIComponent(o)).then(function () { banner('Đã xóa domain.'); return refreshOrigins(); }));
+        if (!confirm('Xóa ' + o + '? Khung chat trên trang này sẽ ngừng hoạt động.')) return;
+        guard(api('DELETE', '/v1/tenant/origins?origin=' + encodeURIComponent(o)).then(function () { banner('Đã xóa trang web.'); return refreshOrigins(); }));
       });
       ul.appendChild(el('li', {}, [el('span', { text: o }), b]));
     });
@@ -143,33 +144,17 @@
   var STATUS_NAMES = { answered: 'Trả lời có căn cứ', insufficient_basis: 'Chưa đủ căn cứ', needs_clarification: 'Hỏi lại để làm rõ', small_talk: 'Chào hỏi',
     handoff_recommended: 'Nên gặp người tư vấn', llm_error: 'Lỗi tạo câu trả lời', aborted: 'Người hỏi dừng giữa chừng' };
   function renderUsage(data) {
-    var total = 0, sums = {}, byDay = {}, helpful = 0, unhelpful = 0;
-    GROUPS.forEach(function (g) { sums[g.id] = 0; });
-    data.rows.forEach(function (r) {
-      var g = groupOf(r.status).id, day = byDay[r.day] || (byDay[r.day] = { total: 0 });
-      total += r.n; sums[g] += r.n; day.total += r.n; day[g] = (day[g] || 0) + r.n;
-      helpful += r.helpful; unhelpful += r.unhelpful;
-    });
-    var tiles = $('usage-summary'); clear(tiles);
-    function tile(label, value, note) {
-      tiles.appendChild(el('div', {}, [el('dt', { text: label }), el('dd', {}, [el('span', { text: value }), note ? el('small', { text: note }) : null])]));
-    }
-    $('usage-empty').hidden = !!total; $('usage-data').hidden = !total; tiles.hidden = !total;
+    var days = Number($('days').value), p = UI.periods(data.rows, days), total = p.now.total;
+    $('range').textContent = 'Từ ' + viDay(p.from) + ' đến ' + viDay(isoDay(new Date()));
+    renderReasons(data.reasons.filter(function (x) { return x.day >= p.from; }));
+    UI.usageTiles($('usage-summary'), p);
+    $('usage-empty').hidden = !!total; $('usage-data').hidden = !total;
     if (!total) return;
-    var votes = helpful + unhelpful;
-    tile('Tổng lượt hỏi', total.toLocaleString('vi-VN'));
-    tile('Trả lời có căn cứ', percent(sums.answered, total), sums.answered.toLocaleString('vi-VN') + ' lượt');
-    tile('Chưa đủ căn cứ', percent(sums.nobasis, total), sums.nobasis.toLocaleString('vi-VN') + ' lượt');
-    tile('Đánh giá hữu ích', percent(helpful, votes), votes ? helpful + ' trên ' + votes + ' đánh giá' : 'Chưa có đánh giá');
-
-    var legend = $('legend'); clear(legend);
-    GROUPS.forEach(function (g) {
-      if (sums[g.id]) legend.appendChild(el('li', {}, [el('i', { class: g.id }), el('span', { text: g.name })]));
-    });
-    UI.renderChart($('chart'), $('chart-tip'), data.days, byDay);
+    UI.legend($('legend'), p);
+    UI.renderChart($('chart'), $('chart-tip'), days, p.now.byDay);
 
     var tb = $('usage').tBodies[0]; clear(tb);
-    data.rows.slice().reverse().forEach(function (r) {
+    p.now.rows.slice().reverse().forEach(function (r) {
       tb.appendChild(el('tr', {}, [el('td', { text: viDay(r.day) }), el('td', { text: STATUS_NAMES[r.status] || r.status }),
         el('td', { class: 'num', text: String(r.n) }), el('td', { class: 'num', text: String(r.helpful) }),
         el('td', { class: 'num', text: String(r.unhelpful) }),
@@ -177,21 +162,32 @@
     });
   }
 
+  function renderReasons(list) {
+    var sums = {}, total = 0, ul = $('reasons'); clear(ul);
+    list.forEach(function (x) { sums[x.reason] = (sums[x.reason] || 0) + x.n; total += x.n; });
+    $('reasons-empty').hidden = !!total; $('reasons-total').hidden = !total; $('reasons-total').textContent = total + ' lượt';
+    Object.keys(sums).sort(function (a, b) { return sums[b] - sums[a]; }).forEach(function (k, i, keys) {
+      var bar = el('i'); bar.style.width = sums[k] / sums[keys[0]] * 100 + '%';
+      ul.appendChild(el('li', {}, [el('b', { text: REASONS[k] || k }), el('div', {}, [bar]), el('span', { class: 'num', text: String(sums[k]) })]));
+    });
+  }
+
   function renderSetup() {
     if (!tenant || !keyList) return;
+    var fields = tenant.fields.filter(function (f) { return f.enabled; }).map(function (f) { return f.name; }),
+      ways = Object.keys(tenant.config.handoff || {});
     var steps = [
-      { ok: tenant.origins.length > 0, text: 'Đăng ký domain của trang web', href: '#widget' },
-      { ok: keyList.some(function (k) { return k.kind === 'pk' && !k.revoked_at; }), text: 'Tạo khóa công khai (pk)', href: '#khoa-api' },
-      { ok: tenant.fields.some(function (f) { return f.enabled; }), text: 'Bật ít nhất một lĩnh vực', href: '#cau-tra-loi' },
-      { ok: Object.keys(tenant.config.handoff || {}).length > 0, text: 'Thêm kênh liên hệ người tư vấn', href: '#cau-tra-loi' }
+      { ok: tenant.origins.length > 0, done: 'Trang web đã khai', note: tenant.origins.join(', '), todo: 'Chưa khai trang web', href: '#widget' },
+      { ok: keyList.some(function (k) { return k.kind === 'pk' && !k.revoked_at; }), done: 'Đã có khóa công khai', todo: 'Chưa có khóa công khai', href: '#widget' },
+      { ok: fields.length > 0, done: 'Lĩnh vực đang bật', note: fields.join(', '), todo: 'Chưa bật lĩnh vực nào', href: '#cau-tra-loi' },
+      { ok: ways.length > 0, done: 'Liên hệ người tư vấn', note: ways.join(', '), todo: 'Chưa có liên hệ người tư vấn', href: '#cau-tra-loi' }
     ];
     var ul = $('setup-list'); clear(ul);
     steps.forEach(function (s) {
-      ul.appendChild(s.ok
-        ? el('li', { class: 'done' }, [el('span', { text: s.text }), el('span', { class: 'state', text: 'Đã xong' })])
-        : el('li', {}, [el('b', { text: s.text }), el('a', { class: 'state', href: s.href, text: 'Thực hiện' })]));
+      ul.appendChild(el('li', s.ok ? { class: 'done' } : {}, [UI.icon(s.ok ? 'check' : 'warn'),
+        el('div', {}, [el('b', { text: s.ok ? s.done : s.todo }), s.ok && s.note ? el('small', { text: s.note }) : null]),
+        s.ok ? null : el('a', { class: 'state', href: s.href, text: 'Thêm', 'aria-label': 'Thêm: ' + s.todo })]));
     });
-    $('setup').hidden = steps.every(function (s) { return s.ok; });
   }
 
   /* ---------- mã nhúng ---------- */
@@ -208,17 +204,36 @@
     var code = '<script src="' + location.origin + '/widget.js" data-key="' + (lastPk || 'pk_live_...') + '"';
     if (title) code += ' data-title="' + attrText(title) + '"';
     if (welcome) code += ' data-welcome="' + attrText(welcome) + '"';
-    if (color !== '#1a56db') code += ' data-color="' + color + '"';
+    if (color !== '#1a4fcf') code += ' data-color="' + color + '"';
     if (side === 'left') code += ' data-position="left"';
     $('snippet').value = code + ' async></' + 'script>';
     $('snippet-hint').textContent = lastPk ? 'Đã điền khóa công khai bạn vừa tạo.'
-      : 'Thay pk_live_... bằng khóa công khai của bạn. Tạo khóa mới ở mục Khóa API thì khóa được điền sẵn vào đây.';
-    $('mock-head').textContent = title || $('look-title').placeholder;
+      : 'Mã chưa có khóa nên chưa dùng được. Tạo khóa mới ở nút bên dưới, hoặc thay pk_live_... bằng khóa công khai bạn đang giữ.';
+    $('copy-snippet').hidden = !lastPk; $('make-pk').hidden = !!lastPk;
+    $('mock-title').textContent = title || $('look-title').placeholder;
+    $('mock-scope').textContent = tenant ? tenant.fields.filter(function (f) { return f.enabled; }).map(function (f) { return f.name; }).join(', ') : '';
     $('mock-welcome').textContent = welcome || $('look-welcome').placeholder;
     $('mock-head').style.background = $('mock-btn').style.background = color;
-    $('mock-head').style.color = textOn(color);
+    $('mock-title').style.color = $('mock-head').style.color = $('mock-btn').style.color = textOn(color);
     $('mock').className = 'mock ' + side;
+    Array.prototype.forEach.call($('swatches').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-color') === color)); });
   }
+  [['#1a4fcf', 'Xanh dương'], ['#0b6b4f', 'Xanh lá'], ['#7a1838', 'Đỏ mận'], ['#8a4b00', 'Nâu'], ['#26262b', 'Đen']].forEach(function (c) {
+    var b = el('button', { type: 'button', 'data-color': c[0], 'aria-label': c[1], title: c[1] }); b.style.background = c[0];
+    b.addEventListener('click', function () { $('look-color').value = c[0]; updateSnippet(); });
+    $('swatches').appendChild(b);
+  });
+  $('stage').querySelector('.tabs').addEventListener('click', function (e) {
+    var state = e.target.getAttribute('data-state'); if (!state) return;
+    Array.prototype.forEach.call(this.children, function (b) { b.setAttribute('aria-pressed', String(b === e.target)); });
+    Array.prototype.forEach.call($('mock').querySelectorAll('[data-show]'), function (b) { b.hidden = b.getAttribute('data-show') !== state; });
+  });
+  $('make-pk').addEventListener('click', function () {
+    var b = this; b.disabled = true;
+    guard(api('POST', '/v1/tenant/keys', { kind: 'pk', label: 'Khung chat' }).then(function (d) {
+      lastPk = d.key; updateSnippet(); banner('Đã tạo khóa và điền vào mã nhúng.'); return loadKeys();
+    })).then(function () { b.disabled = false; });
+  });
 
   /* ---------- gói và hóa đơn ---------- */
   function renderBilling(b) {
@@ -228,6 +243,7 @@
     $('price-note').hidden = !b.prices_provisional;
     $('plan-note').hidden = !b.requested_plan || billed;
     if (b.requested_plan) $('plan-note').textContent = 'Đã nhận yêu cầu chuyển sang gói ' + (names[b.requested_plan] || b.requested_plan) + '. Hóa đơn sẽ hiện bên dưới sau khi hai bên thống nhất.';
+    $('tenant-plan').textContent = 'Gói ' + (names[b.plan] || b.plan);
     b.plans.forEach(function (p) {
       var state;
       if (p.code === b.plan) state = el('span', { class: 'badge verified', text: 'Đang dùng' });
@@ -242,8 +258,8 @@
         });
       }
       var price = p.price_vnd_month === null ? 'Liên hệ báo giá' : p.price_vnd_month ? vnd(p.price_vnd_month) + '/tháng' : 'Miễn phí';
-      list.appendChild(el('li', {}, [el('div', {}, [el('b', { text: p.name }), el('span', { class: 'price', text: price }),
-        el('p', { class: 'hint', text: p.summary })]), state || null]));
+      list.appendChild(el('li', p.code === b.plan ? { class: 'now' } : {}, [el('b', { text: p.name }), el('span', { class: 'price', text: price }),
+        el('p', { class: 'hint', text: p.summary }), state || null]));
     });
     if (!b.invoices.length) {
       box.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'Chưa có hóa đơn. Hóa đơn xuất hiện ở đây khi bạn chuyển sang gói trả phí.' })]));
@@ -286,7 +302,7 @@
   }
   function loadKeys() { return api('GET', '/v1/tenant/keys').then(function (d) { renderKeys(d.keys); }); }
   function loadBilling() { return api('GET', '/v1/tenant/billing').then(renderBilling); }
-  function loadUsage() { return api('GET', '/v1/tenant/usage?days=' + encodeURIComponent($('days').value)).then(renderUsage); }
+  function loadUsage() { return api('GET', '/v1/tenant/usage?days=' + $('days').value * 2).then(renderUsage); }
 
   /* ---------- sự kiện ---------- */
   window.addEventListener('hashchange', route);
@@ -322,13 +338,13 @@
     if (!codes.length) { banner('Cần bật ít nhất một lĩnh vực.', true); return; }
     saving(this, api('PUT', '/v1/tenant/fields', { fields: codes }).then(function () {
       tenant.fields.forEach(function (f) { f.enabled = codes.indexOf(f.code) >= 0; });
-      renderSetup(); banner('Đã lưu lĩnh vực.');
+      renderSetup(); updateSnippet(); banner('Đã lưu lĩnh vực.');
     }));
   });
   $('origin-form').addEventListener('submit', function (e) {
     e.preventDefault();
     saving(this, api('POST', '/v1/tenant/origins', { origin: $('origin').value.trim() }).then(function () {
-      $('origin').value = ''; banner('Đã thêm domain.'); return refreshOrigins();
+      $('origin').value = ''; banner('Đã thêm trang web.'); return refreshOrigins();
     }));
   });
   $('key-form').addEventListener('submit', function (e) {

@@ -3,27 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Đăng ký dùng thử - AI pháp lý</title>
+  <title>Đăng ký dùng thử - Rõ Luật</title>
+  <link rel="icon" href="/brand/logo.svg">
+  <link rel="stylesheet" href="/brand/brand.css">
   <link rel="stylesheet" href="/site/site.css">
 </head>
 <body>
-  <a class="skip" href="#noi-dung">Tới nội dung chính</a>
-  <header class="bar">
-    <a class="brand" href="/">AI pháp lý</a>
-    <nav aria-label="Chính">
-      <a class="wide" href="/#cach-tra-loi">Cách trả lời</a>
-      <a class="wide" href="/#goi">Gói dịch vụ</a>
-      <a href="/dashboard">Đăng nhập</a>
-      <a class="cta" href="/dang-ky">Đăng ký dùng thử</a>
-    </nav>
-  </header>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<div class="top plain"><div class="wrap"><header class="bar"><a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a><nav aria-label="Chính"><a href="/#cach">Cách trả lời</a><a href="/#gan">Cách gắn</a><a href="/#gia">Gói dịch vụ</a></nav><a class="btn ghost" href="/dashboard">Đăng nhập</a><a class="btn gold" href="/dang-ky">Dùng thử</a></header></div></div>
 
   <main id="noi-dung" class="narrow">
     <div id="signup-intro">
       <h1>Đăng ký dùng thử</h1>
       <p class="lead">Chúng tôi duyệt từng đăng ký rồi gửi khóa đăng nhập qua email.</p>
     </div>
-    <form id="signup" class="form" novalidate>
+    <form id="signup" class="signup" novalidate>
       <p id="signup-error" class="alert" role="alert" hidden></p>
       <div class="f"><label for="org_name">Tên công ty hoặc tổ chức</label>
         <input id="org_name" autocomplete="organization" required minlength="2" maxlength="150"></div>
@@ -43,19 +37,16 @@
         <textarea id="note" rows="3" maxlength="1000"></textarea></div>
       <div class="f"><div class="check"><input id="accept_terms" type="checkbox" required>
         <label for="accept_terms">Tôi đồng ý với <a href="/dieu-khoan" target="_blank" rel="noopener">điều khoản và quyền riêng tư</a>, và sẽ hiện câu miễn trừ trách nhiệm cho người hỏi.</label></div></div>
-      <button type="submit">Gửi đăng ký</button>
+      <button class="btn" type="submit">Gửi đăng ký</button>
     </form>
     <section id="signup-done" class="done" tabindex="-1" hidden>
       <h1>Đã nhận đăng ký</h1>
       <p>Sau khi duyệt, chúng tôi gửi khóa đăng nhập tới <b id="done-email"></b>.</p>
-      <p>Nhận được khóa bí mật <code>sk_…</code>, bạn mở <a href="/dashboard">trang quản trị</a>, dán khóa để đăng nhập rồi lấy mã nhúng ở mục Widget.</p>
+      <p>Nhận được khóa bí mật <code>sk_…</code>, bạn mở <a href="/dashboard">trang quản trị</a>, dán khóa để đăng nhập rồi lấy mã nhúng ở mục Khung chat.</p>
       <p><a href="/">Về trang giới thiệu</a></p>
     </section>
   </main>
-  <footer class="foot">
-    <p>Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p>
-    <p><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></p>
-  </footer>
-  <script src="/site/site.js"></script>
+<footer><div class="wrap"><div class="g"><div><a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a><p>Hỏi đáp pháp luật có dẫn điều khoản.</p></div><div><b>Sản phẩm</b><ul><li><a href="/#cach">Cách trả lời</a></li><li><a href="/#gan">Cách gắn</a></li><li><a href="/#gia">Gói dịch vụ</a></li></ul></div><div><b>Tài khoản</b><ul><li><a href="/dashboard">Đăng nhập</a></li><li><a href="/dang-ky">Đăng ký dùng thử</a></li></ul></div><div><b>Pháp lý</b><ul><li><a href="/dieu-khoan">Điều khoản và quyền riêng tư</a></li></ul></div></div><p class="l">Thông tin chỉ mang tính tham khảo, không thay thế tư vấn của luật sư.</p></div></footer>
+<script src="/site/site.js"></script>
 </body>
 </html>

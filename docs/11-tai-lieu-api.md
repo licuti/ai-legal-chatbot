@@ -96,11 +96,11 @@ trình duyệt không hỗ trợ đọc luồng.
 <script src="https://API/widget.js" data-key="pk_live_..." async></script>
 ```
 
-Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`, `data-suggestions` (câu gợi ý, ngăn cách bằng `|`; `off` để tắt), `data-history="off"` (không giữ hội thoại khi chuyển trang). Mục Widget trong `/dashboard` tạo sẵn mã nhúng này.
+Tùy chọn: `data-api` (mặc định cùng máy chủ với `widget.js`), `data-title`, `data-color` (mã màu `#rrggbb`), `data-position` (`left`|`right`), `data-placeholder`, `data-welcome`, `data-suggestions` (câu gợi ý, ngăn cách bằng `|`; `off` để tắt), `data-history="off"` (không giữ hội thoại khi chuyển trang). Mục Khung chat trong `/dashboard` tạo sẵn mã nhúng này.
 
 Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực tiếp nếu tự viết giao diện):
 
-1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in", "disclaimer", "suggestions"}`. Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
+1. `POST /v1/widget/session` — header `Authorization: Bearer pk_...` và `Origin` (trình duyệt tự gửi). Body tùy chọn `{"session_id": "..."}`. Trả `{"token", "session_id", "expires_in", "disclaimer", "suggestions", "fields"}` (`fields` là tên các lĩnh vực đang bật). Token ký HMAC, gắn với Origin, mặc định sống 30 phút.
 2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "...", "history": [...]}`. Phản hồi giống `/v1/chat`.
 3. `POST /v1/widget/feedback` — cùng token, body `{"request_id": "...", "helpful": false, "reason": "incomplete"}`. `reason` tùy chọn: `incorrect | incomplete | unclear | other`. Chỉ đánh giá được câu trả lời của chính phiên đó (`404 answer_not_found`); gửi lại thì ghi đè.
 
@@ -125,7 +125,7 @@ Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại 
 | `DELETE /v1/tenant/keys/{id}` | Thu hồi khóa (không thu hồi được khóa đang dùng để gọi) |
 | `GET /v1/tenant/billing` | Gói đang dùng, danh sách gói, yêu cầu đổi gói đang chờ, hóa đơn, tài khoản nhận tiền |
 | `POST /v1/tenant/billing/plan-request` | Yêu cầu đổi gói `{"plan": "widget"}`; gói chỉ đổi sau khi người vận hành xác nhận |
-| `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình, số đánh giá `helpful` / `unhelpful` |
+| `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình, số đánh giá `helpful` / `unhelpful`; `reasons` đếm lý do đánh giá chưa tốt theo ngày |
 
 Bạn chỉ chỉnh được phong thái, câu miễn trừ, kênh chuyển người thật, lĩnh vực và domain. Quy tắc nền tảng (chỉ trả lời dựa trên nguồn, bắt buộc trích dẫn, không bịa) không thay đổi được theo tenant — xem `docs/adr/0004`.
 

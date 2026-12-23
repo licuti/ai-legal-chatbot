@@ -13,21 +13,49 @@
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
   var STATUS = { not_available: 'Chưa mở', experimental: 'Thử nghiệm', verified: 'Đã kiểm định' };
 
-  function price(v) { return v === null ? 'Liên hệ báo giá' : v === 0 ? 'Miễn phí' : v.toLocaleString('vi-VN') + ' đ/tháng'; }
+  function price(v) { return v === null ? 'Liên hệ' : v === 0 ? 'Miễn phí' : v.toLocaleString('vi-VN') + ' đ'; }
+  var SVG = 'http://www.w3.org/2000/svg';
+  function icon(name, cls) {
+    var s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use');
+    s.setAttribute('class', cls || 'ic'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/brand/icons.svg#' + name); s.appendChild(u); return s;
+  }
+  var DRAWN = ['lao_dong', 'bao_hiem_xa_hoi', 'dat_dai'];
+
+  // Mỗi gói ghi "Mọi thứ trong ..." rồi tới phần thêm; bảng gộp lại để so từng tính năng.
+  function renderPlans(table, plans) {
+    var rows = [], has = {};
+    plans.forEach(function (p, i) {
+      p.features.forEach(function (f) {
+        if (/^Mọi thứ trong/.test(f)) { rows.forEach(function (r) { if (has[r][i - 1]) has[r][i] = true; }); return; }
+        if (!has[f]) { rows.push(f); has[f] = {}; }
+        has[f][i] = true;
+      });
+    });
+    var cls = function (i) { return i === 1 ? { 'class': 'hl2' } : {}; };
+    clear(table);
+    table.appendChild(el('thead', {}, [el('tr', {}, [el('th', {}, [el('span', { 'class': 'sr', text: 'Tính năng' })])].concat(plans.map(function (p, i) {
+      return el('th', Object.assign({ scope: 'col' }, cls(i)), [el('b', { text: p.name }), el('span', { 'class': 'p', text: price(p.price_vnd_month) }),
+        el('span', { text: p.price_vnd_month ? 'mỗi tháng' : '' })]);
+    })))]));
+    table.appendChild(el('tbody', {}, rows.map(function (f) {
+      return el('tr', {}, [el('th', { scope: 'row', text: f })].concat(plans.map(function (p, i) {
+        return el('td', cls(i), has[f][i] ? [icon('check'), el('span', { 'class': 'sr', text: 'Có' })] : [el('span', { 'class': 'sr', text: 'Không' })]);
+      })));
+    }).concat(el('tr', {}, [el('td')].concat(plans.map(function (p, i) {
+      return el('td', cls(i), [el('a', { 'class': 'btn' + (i === 1 ? '' : ' alt'), href: '/dang-ky', text: 'Dùng thử', 'aria-label': 'Dùng thử trước khi chọn gói ' + p.name })]);
+    }))))));
+  }
 
   function renderHome(info) {
     clear($('fields'));
     info.fields.forEach(function (f) {
-      $('fields').appendChild(el('li', f.status === 'not_available' ? { 'class': 'off' } : {},
-        [el('span', { text: f.name }), el('span', { text: STATUS[f.status] || f.status })]));
+      var open = f.status !== 'not_available';
+      $('fields').appendChild(el('li', open ? { 'class': 'on' } : {}, [icon('il-' + (DRAWN.indexOf(f.code) < 0 ? 'khac' : f.code), 'il'),
+        el('b', { text: f.name }), el('small', { text: open ? 'Đã có dữ liệu luật' : 'Chưa có dữ liệu' }),
+        el('span', { 'class': 'tag ' + ({ not_available: 'off', experimental: 'warn' }[f.status] || 'ok'), text: STATUS[f.status] || f.status })]));
     });
     $('price-note').hidden = !info.prices_provisional;
-    info.plans.forEach(function (p) {
-      $('plans').appendChild(el('div', { 'class': 'plan' }, [
-        el('h3', { text: p.name }), el('p', { 'class': 'price', text: price(p.price_vnd_month) }), el('p', { text: p.summary }),
-        el('ul', {}, p.features.map(function (t) { return el('li', { text: t }); })),
-        el('a', { href: '/dang-ky', text: p.price_vnd_month === 0 ? 'Đăng ký dùng thử' : 'Bắt đầu bằng bản dùng thử' })]));
-    });
+    renderPlans($('plans'), info.plans);
     if (info.demo_key) loadDemo(info.demo_key);
   }
 

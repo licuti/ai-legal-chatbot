@@ -14,7 +14,7 @@ PRICES_PROVISIONAL = True
 PLANS: list[dict] = [
     {"code": "trial", "name": "Dùng thử", "price_vnd_month": 0,
      "summary": "Chạy thử trên trang web của bạn trước khi quyết định.",
-     "features": ["Widget trên trang web của bạn", "Các lĩnh vực đang mở", "Thống kê sử dụng"]},
+     "features": ["Khung chat trên trang web của bạn", "Các lĩnh vực đang mở", "Thống kê sử dụng"]},
     {"code": "widget", "name": "Cơ bản", "price_vnd_month": 990_000,
      "summary": "Cho trang web muốn trả lời khách ngay, không cần lập trình viên.",
      "features": ["Mọi thứ trong bản dùng thử", "Phong thái và lời chào riêng",

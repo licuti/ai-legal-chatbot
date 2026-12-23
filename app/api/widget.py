@@ -84,10 +84,10 @@ def create_session(
             "SELECT origin FROM tenant_origins WHERE tenant_id = %s", (principal.tenant_id,)).fetchall()}
         config = conn.execute("SELECT disclaimer FROM tenant_configs WHERE tenant_id = %s",
                               (principal.tenant_id,)).fetchone() or {}
-        fields = [r["code"] for r in conn.execute(
-            "SELECT f.code FROM tenant_fields tf JOIN fields f ON f.code = tf.field_code "
+        fields = conn.execute(
+            "SELECT f.code, f.name FROM tenant_fields tf JOIN fields f ON f.code = tf.field_code "
             "WHERE tf.tenant_id = %s AND f.status <> 'not_available' ORDER BY f.code DESC",
-            (principal.tenant_id,))]
+            (principal.tenant_id,)).fetchall()
     if request_origin not in {normalize_origin(o) for o in allowed}:
         raise ApiError(403, "origin_not_allowed", "Domain này chưa được đăng ký để nhúng widget.")
 
@@ -97,7 +97,8 @@ def create_session(
                                settings.widget_token_ttl_seconds)
     return {"token": token, "session_id": session_id, "expires_in": settings.widget_token_ttl_seconds,
             "disclaimer": config.get("disclaimer") or DEFAULT_DISCLAIMER,
-            "suggestions": suggestions_for(fields)}
+            "fields": [f["name"] for f in fields],
+            "suggestions": suggestions_for([f["code"] for f in fields])}
 
 
 def _widget_session(authorization: str | None, origin: str | None, settings: Settings,

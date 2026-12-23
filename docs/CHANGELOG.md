@@ -15,6 +15,14 @@
 - Tài khoản tạo bằng `python -m app.admin create-admin`, có hai quyền `owner` và `viewer`. Chỉ đăng nhập được qua HTTPS hoặc đường hầm SSH (xem `deploy/README.md`).
 - Migration `0005_owner_admin.sql`; dịch vụ cần `ADMIN_DATABASE_URL`, thiếu thì `/admin` tắt. Lệnh `app.admin` tự dùng biến này.
 
+### Nhận diện Rõ Luật
+- Tên thương hiệu "Rõ Luật", logo chữ õ, phông Literata và Be Vietnam Pro, bảng màu chung ở `app/static/brand/` (phục vụ tại `/brand/...`). Phông và ảnh nằm trong kho mã, trang không tải gì từ máy chủ ngoài; nguồn và giấy phép ở `app/static/site/img/NGUON.md`.
+- Trang giới thiệu mới: hỏi mẫu kèm nguyên văn điều luật, dòng thời gian sửa đổi Điều 139, xem trước khung chat theo màu, bảng so gói. Đăng ký và điều khoản cùng giao diện.
+- Khung chat: thẻ căn cứ có số vàng, điều luật đầu mở sẵn, liên hệ người tư vấn có biểu tượng, đầu khung ghi các lĩnh vực đang bật. Màu mặc định đổi từ `#1a56db` sang `#1a4fcf`.
+- Trang đối tác: menu bên, số liệu so với kỳ trước, lý do đánh giá chưa tốt, tình trạng khung chat, xem trước khung chat ngay khi chỉnh. Nút sao chép mã nhúng chỉ hiện khi mã đã có khóa.
+- `/admin`: mục Việc cần làm gom đăng ký, yêu cầu đổi gói và hóa đơn chờ tiền; phải tích xác nhận đã thấy tiền mới kích hoạt gói. Khách hàng dạng bảng có xu hướng 30 ngày; thống kê tách riêng.
+- API: `/v1/tenant/usage` thêm `reasons`; `/v1/widget/session` thêm `fields`.
+
 ### Giao diện
 - Trang công khai: giới thiệu (`/`), đăng ký dùng thử (`/dang-ky`), điều khoản (`/dieu-khoan`, **bản nháp chờ luật sư**). Đặt `PUBLIC_DEMO_KEY` để bật ô hỏi thử bằng widget thật.
 - Đăng ký ghi vào `signup_requests`; người vận hành duyệt bằng `python -m app.admin list-signups` và `approve-signup` rồi gửi khóa qua email. Chưa gửi email tự động.

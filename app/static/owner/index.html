@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Quản trị hệ thống - AI pháp lý</title>
+  <title>Quản trị hệ thống - Rõ Luật</title>
+  <link rel="icon" href="/brand/logo.svg">
+  <link rel="stylesheet" href="/brand/brand.css">
   <link rel="stylesheet" href="/dashboard/app.css">
   <link rel="stylesheet" href="/admin/app.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Quản trị hệ thống</h1>
-    <div id="who" class="who" hidden>
-      <span id="who-name"></span>
-      <button id="logout" type="button" class="link">Đăng xuất</button>
-    </div>
-  </header>
   <p id="banner" class="banner" role="status" hidden></p>
 
   <main id="login" class="login" hidden>
+    <div class="brandside">
+      <a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a>
+      <h1>Duyệt khách, theo dõi hóa đơn và chất lượng trả lời</h1>
+      <blockquote><cite>Điều 113, Bộ luật Lao động 2019</cite><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></blockquote>
+    </div>
     <section class="card">
       <h2>Đăng nhập</h2>
       <form id="login-form">
@@ -33,6 +33,11 @@
   </main>
 
   <main id="blocked" class="login" hidden>
+    <div class="brandside">
+      <a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a>
+      <h1>Quản trị hệ thống</h1>
+      <blockquote><cite>Điều 113, Bộ luật Lao động 2019</cite><mark>a) 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường;</mark></blockquote>
+    </div>
     <section class="card">
       <h2>Chưa mở được trang quản trị</h2>
       <p id="blocked-text"></p>
@@ -40,45 +45,70 @@
   </main>
 
   <div id="app" class="shell" hidden>
-    <nav id="nav" aria-label="Các mục quản trị">
-      <a href="#tong-quan">Tổng quan</a>
-      <a href="#dang-ky">Đăng ký</a>
-      <a href="#khach-hang">Khách hàng</a>
-      <a href="#hoa-don">Hóa đơn</a>
-      <a href="#nhat-ky">Nhật ký</a>
-    </nav>
+    <aside class="side">
+      <a class="logo" href="/"><img src="/brand/logo.svg" alt="">Rõ Luật</a>
+      <nav id="nav" aria-label="Các mục quản trị">
+        <a href="#viec"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#list"/></svg>Việc cần làm</a>
+        <a href="#dang-ky"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#file"/></svg>Đăng ký</a>
+        <a href="#khach-hang"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#users"/></svg>Khách hàng</a>
+        <a href="#hoa-don"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#card"/></svg>Hóa đơn</a>
+        <a href="#thong-ke"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#chart"/></svg>Thống kê</a>
+        <a href="#nhat-ky"><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#clock"/></svg>Nhật ký</a>
+      </nav>
+      <div id="who" class="who" hidden>
+        <div><b id="who-name"></b><span id="who-role"></span></div>
+        <button id="logout" type="button" class="link">Đăng xuất</button>
+      </div>
+    </aside>
 
     <main>
-      <div id="tong-quan" class="view" hidden>
-        <section class="card">
-          <h2>Việc cần làm</h2>
-          <ul id="todo" class="plain setup"></ul>
+      <div id="viec" class="view" hidden>
+        <div class="ph">
+          <div><h1>Việc cần làm</h1><p id="today"></p></div>
+          <a class="btn" href="#hoa-don" data-owner><svg class="ic" aria-hidden="true"><use href="/brand/icons.svg#plus"/></svg>Lập hóa đơn</a>
+        </div>
+        <dl id="kpis" class="card tiles"></dl>
+        <section class="card work">
+          <div class="queue">
+            <div id="queue-filter" class="tabs" role="group" aria-label="Lọc việc">
+              <button type="button" data-kind="" aria-pressed="true">Tất cả</button><button type="button" data-kind="dang-ky" aria-pressed="false">Đăng ký</button><button type="button" data-kind="tien" aria-pressed="false">Thanh toán</button>
+            </div>
+            <ul id="queue"></ul>
+          </div>
+          <div id="detail" class="detail" tabindex="-1"></div>
         </section>
-        <section class="card">
-          <div class="head">
-            <h2>Lượt hỏi của mọi khách</h2>
-            <label for="days" class="sr">Khoảng thời gian</label>
+      </div>
+
+      <div id="thong-ke" class="view" hidden>
+        <div class="ph">
+          <div><h1>Thống kê</h1><p id="range"></p></div>
+          <div><label for="days" class="sr">Khoảng thời gian</label>
             <select id="days">
               <option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option>
               <option value="90">90 ngày qua</option>
-            </select>
-          </div>
+            </select></div>
+        </div>
+        <dl id="tiles" class="card tiles"></dl>
+        <section class="card">
+          <h2>Lượt hỏi của mọi khách</h2>
           <div id="usage-empty" class="empty" hidden><p>Chưa có lượt hỏi nào trong khoảng này.</p></div>
           <div id="usage-data" hidden>
-            <dl id="tiles" class="tiles"></dl>
             <ul id="legend" class="legend"></ul>
             <div id="chart" class="chart" aria-hidden="true"></div>
             <p id="chart-tip" class="hint tip" aria-hidden="true"></p>
-            <h3>Khách hỏi nhiều nhất</h3>
-            <div class="scroll">
-              <table id="top"><thead><tr><th>Khách hàng</th><th class="num">Lượt hỏi</th><th class="num">Có căn cứ</th>
-                <th class="num">Thời gian TB</th></tr></thead><tbody></tbody></table>
-            </div>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Khách hỏi nhiều nhất</h2>
+          <div class="scroll">
+            <table id="top"><thead><tr><th>Khách hàng</th><th class="num">Lượt hỏi</th><th class="num">Có căn cứ</th>
+              <th class="num">Thời gian TB</th></tr></thead><tbody></tbody></table>
           </div>
         </section>
       </div>
 
       <div id="dang-ky" class="view" hidden>
+        <div class="ph"><div><h1>Đăng ký</h1><p>Đăng ký mới từ trang giới thiệu. Duyệt thì hệ thống tạo tài khoản và khóa.</p></div></div>
         <section id="issued" class="card" tabindex="-1" hidden>
           <h2 id="issued-title"></h2>
           <div class="newkey">
@@ -90,10 +120,7 @@
             <button id="issued-close" type="button" class="secondary">Đã gửi, ẩn khóa</button>
           </div>
         </section>
-        <section class="card">
-          <h2>Chờ duyệt</h2>
-          <div id="signups-pending"></div>
-        </section>
+        <p id="signups-waiting" class="wait" hidden><b></b><a href="#viec">Xem và duyệt</a></p>
         <section class="card">
           <h2>Đã xử lý</h2>
           <ul id="signups-done" class="plain"></ul>
@@ -101,17 +128,20 @@
       </div>
 
       <div id="khach-hang" class="view" hidden>
+        <div class="ph">
+          <div><h1>Khách hàng</h1><p id="customer-count"></p></div>
+          <div class="find"><label for="find" class="sr">Tìm khách hàng</label>
+            <input id="find" type="search" placeholder="Tìm theo tên hoặc email"></div>
+        </div>
         <section class="card">
-          <div class="head">
-            <h2>Khách hàng</h2>
-            <label for="find" class="sr">Tìm khách hàng</label>
-            <input id="find" type="search" placeholder="Tìm theo tên hoặc email">
-          </div>
-          <div id="customers"></div>
+          <table id="customers"><thead><tr><th>Khách hàng</th><th>Gói</th><th class="num">Lượt hỏi 30 ngày</th><th>Xu hướng</th>
+            <th class="num">Có căn cứ</th><th>Tình trạng</th><th><span class="sr">Chi tiết</span></th></tr></thead></table>
+          <div id="customers-empty" class="empty" hidden><p></p></div>
         </section>
       </div>
 
       <div id="hoa-don" class="view" hidden>
+        <div class="ph"><div><h1>Hóa đơn</h1><p>Lập hóa đơn và theo dõi thanh toán.</p></div></div>
         <section id="invoice-new" class="card" data-owner>
           <h2>Lập hóa đơn</h2>
           <form id="invoice-form">
@@ -119,7 +149,7 @@
               <div><label for="inv-customer">Khách hàng</label><select id="inv-customer" required></select></div>
               <div><label for="inv-plan">Gói</label><select id="inv-plan" required></select></div>
               <div><label for="inv-amount">Số tiền (đồng)</label><input id="inv-amount" inputmode="numeric" required></div>
-              <div><label for="inv-due">Hạn thanh toán</label><input id="inv-due" type="date" required></div>
+              <div><label for="inv-due">Hạn thanh toán</label><input id="inv-due" type="date" required aria-describedby="inv-due-vi"><p id="inv-due-vi" class="hint"></p></div>
             </div>
             <button type="submit">Lập hóa đơn</button>
           </form>
@@ -131,6 +161,7 @@
       </div>
 
       <div id="nhat-ky" class="view" hidden>
+        <div class="ph"><div><h1>Nhật ký</h1><p>Mọi thao tác thay đổi trên trang này.</p></div></div>
         <section class="card">
           <h2>Nhật ký thao tác</h2>
           <ul id="log" class="plain log"></ul>
