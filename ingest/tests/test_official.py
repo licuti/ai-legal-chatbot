@@ -403,3 +403,90 @@ def test_process_flags_wrong_number_and_reuses_raw_file(tmp_path):
     assert r["issues"] == ["Số hiệu trong danh mục là 1/2020/QH14, nguồn ghi: 2/2020/QH14."]
     assert json.loads((tmp_path / "out" / "a.jsonl").read_text(encoding="utf-8"))["article"] == "1"
     assert official.USER_AGENT.startswith("ai-legal-chatbot")
+
+
+def test_decree_and_circular_details():
+    decree = "CHÍNH PHỦ\nSố: 374/2025/NĐ-CP\nĐiều 1. A\nMột.\nĐiều 2. Hiệu lực\n"
+    dated = "1. Nghị định này có hiệu lực thi hành từ ngày 01 tháng 01 năm 2026."
+    assert own_details(decree + dated) == ("374/2025/NĐ-CP", "2026-01-01")
+    signed = "Số: 97/2026/TT-BTC\nĐiều 1. Hiệu lực\n1. Thông tư này có hiệu lực thi hành kể từ ngày ký ban hành."
+    assert own_details(signed, "2026-08-05") == ("97/2026/TT-BTC", "2026-08-05")
+    assert own_details(signed) == ("97/2026/TT-BTC", None)
+
+
+def test_signature_block_ends_a_decree_but_a_heading_does_not():
+    text = "Điều 1. A\nBỘ TRƯỞNG, THỦ TRƯỞNG CƠ QUAN NGANG BỘ;\nHai.\nTM. CHÍNH PHỦ\nThủ tướng"
+    r = inspect(text)
+    assert r["chunks"][-1]["text"].endswith("Hai.")
+
+
+def test_consolidated_decree_history():
+    text = (
+        "Nghị định số 126/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định chi tiết một số điều của "
+        "Luật Quản lý thuế, có hiệu lực kể từ ngày 05 tháng 12 năm 2020, được sửa đổi, bổ sung bởi:\n"
+        "Nghị định số 91/2022/NĐ-CP ngày 30 tháng 10 năm 2022 của Chính phủ, có hiệu lực kể từ ngày 30 tháng 10 "
+        "năm 2022.\nĐiều 1. A\nMột."
+    )
+    got = [(h["doc_number"], h["effective_from"]) for h in inspect(text)["history"]]
+    assert got == [("126/2020/NĐ-CP", "2020-12-05"), ("91/2022/NĐ-CP", "2022-10-30")]
+
+
+def test_issue_files_follow_issue_numbers():
+    names = ["2024_1001 + 1002_A.doc", "2024_997 + 998_A.doc", "2024_999 + 1000_A.doc"]
+    page = "".join(f'<a href="https://g7.cdnchinhphu.vn/{n[5:9]}" title="{n}">x</a>' for n in names)
+    assert [u[-4:].strip("/ ") for u, _ in read_congbao(page)["files"]] == ["997", "999", "1001"]
+
+
+def test_join_issues_drops_cover_contents_and_repeated_chapter():
+    first = "Chương XI\nGIẢI QUYẾT\nĐiều 1. A\nMột.\n(Xem tiếp theo Công báo số 3 + 4)"
+    second = (
+        "Số 3 + 4 Ngày 28 tháng 12 năm 2020\nMỤC LỤC\nTrang\nNghị định số 1/2020/NĐ-CP ngày 1\n"
+        "Chương XI\nGIẢI QUYẾT\nMục 2\nHÒA GIẢI\nĐiều 2. B"
+    )
+    expected = "Chương XI\nGIẢI QUYẾT\nĐiều 1. A\nMột.\nMục 2\nHÒA GIẢI\nĐiều 2. B"
+    assert join_issues([first, second]) == expected
+
+
+def test_signature_sample_inside_an_article_is_kept():
+    r = inspect("Điều 1. Ký\nGhi như sau:\nTM. ỦY BAN NHÂN DÂN\nCHỦ TỊCH\nĐiều 2. Hai\nHết.\nKT. BỘ TRƯỞNG\nA")
+    assert [c["article"] for c in r["chunks"]] == ["1", "2"]
+    assert "ỦY BAN" in r["chunks"][0]["text"]
+    assert r["chunks"][-1]["text"].endswith("Hết.")
+
+
+def test_sample_decision_in_appendix_is_not_an_article():
+    r = inspect("Điều 1. Một\nHết một.\nĐiều 2. Hai\nHết.\nPHỤ LỤC II\nQUYẾT ĐỊNH\nĐiều 1: Ông, bà\nĐiều 2: Các ông")
+    assert [c["article"] for c in r["chunks"]] == ["1", "2"]
+    assert "Ông, bà" in r["appendix"]
+
+
+def test_page_with_two_copies_keeps_the_second():
+    body = "Điều 1. Một\nNội dung một.\nĐiều 2. Hai\nNội dung hai.\nĐiều 3. Ba\nNội dung ba."
+    r = inspect(body.replace("một.\n", "một. ") .replace("một. Điều", "một.\nĐiều") + "\n" + body)
+    assert [c["article"] for c in r["chunks"]] == ["1", "2", "3"]
+    assert r["issues"] == ["Nguồn đăng toàn văn hai lần, đã giữ bản sau."]
+
+
+def test_article_without_space_after_word():
+    assert [c["article"] for c in inspect("Điều1. A\nMột.\nĐiều 2. B\nHai.")["chunks"]] == ["1", "2"]
+
+
+def test_picture_formula_is_marked_not_dropped():
+    text = html_to_text("<p>Điều 1. Lương</p><p>Tính như sau:</p><p><img src='x'></p><p>Hết.</p>")
+    r = inspect(text)
+    assert "[hình trong bản gốc]" in r["chunks"][0]["text"]
+    assert r["issues"] == ["Có công thức hoặc hình dạng ảnh, chưa đọc được: Điều 1."]
+
+
+def test_signature_in_the_same_table_row_is_cut():
+    r = inspect("Điều 1. Một\nThi hành Nghị định này./. | TM. CHÍNH PHỦ THỦ TƯỚNG A")
+    assert r["chunks"][0]["text"].endswith("Nghị định này./.")
+
+
+def test_denominator_on_its_own_line_is_kept():
+    r = inspect("Điều 1. Tính\nThuế = số thuế năm\n12\nGhi chú. Hết./.\n| KT. BỘ TRƯỞNG THỨ TRƯỞNG A\n70")
+    assert r["chunks"][0]["text"] == "Điều 1. Tính\nThuế = số thuế năm | 12\nGhi chú. Hết./."
+
+
+def test_note_number_glued_to_article_heading():
+    assert inspect("Điều 1. Phạm vi điều chỉnh2\nMột.")["chunks"][0]["text"] == "Điều 1. Phạm vi điều chỉnh\nMột."

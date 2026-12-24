@@ -7,6 +7,7 @@
 ### Danh mục toàn bộ luật
 - `ingest/catalog/luat.json`: 220 văn bản đang áp dụng và 53 bản sắp có hiệu lực, lấy từ Công báo và vbpl.vn; `luat-loai.json` ghi 40 luật đã bị thay thế. Chưa nạp vào cơ sở dữ liệu.
 - `ingest.official` đọc được số thứ tự Word tự đánh, phụ lục đặt sau chữ ký, văn bản ghi "Điều 5" không có dấu chấm.
+- `ingest.official` đọc được nghị định, thông tư: nối đúng thứ tự các số Công báo, cắt chữ ký, giữ mẫu số của công thức, đánh dấu và báo công thức dạng ảnh.
 - ADR 0015 (đề xuất): cách tra cứu phụ lục của Luật Đầu tư.
 
 ### Trả lời tự nhiên hơn

@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 import urllib.robotparser
 import zipfile
+from collections import Counter
 from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -37,7 +38,7 @@ USER_AGENT = "ai-legal-chatbot-ingest/1.0"
 HOSTS = {"congbao.chinhphu.vn", "vbpl.vn"}
 FILE_HOST = re.compile(r"^[a-z0-9]+\.cdnchinhphu\.vn$")  # nơi Công báo để file Word
 DELAY_SECONDS = 2.0
-MAX_BYTES = 40 * 1024 * 1024
+MAX_BYTES = 80 * 1024 * 1024
 MAX_UNZIPPED = 200 * 1024 * 1024
 
 
@@ -46,6 +47,9 @@ class FetchError(Exception):
 
 
 # ---------------------------------------------------------------- Tải về
+
+
+PICTURE = "[hình trong bản gốc]"  # công thức dạng ảnh: để dấu lại, không bỏ im lặng
 
 
 def check_url(url: str) -> str:
@@ -126,6 +130,13 @@ def _typed_note_marks(node: ElementTree.Element) -> set[ElementTree.Element]:
     return marks
 
 
+_PICTURES = {
+    "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}inline",
+    f"{_W}object",
+    "{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath",
+}
+
+
 def _paragraph_text(node: ElementTree.Element) -> str:
     out: list[str] = []
     marks = _typed_note_marks(node)
@@ -145,6 +156,8 @@ def _paragraph_text(node: ElementTree.Element) -> str:
             out.append("\n")
         elif el.tag == f"{_W}noBreakHyphen":
             out.append("-")
+        elif el.tag in _PICTURES:
+            out.append(f" {PICTURE} ")
     return "".join(out)
 
 
@@ -514,6 +527,7 @@ def read_doc(path: Path) -> str:
     text = re.sub(r"\x13[^\x13\x14\x15]*(?:\x14|(?=\x15))", "", text)  # mã trường, giữ kết quả hiển thị
     text = re.sub(r"\x07\x07", "\n", text).replace("\x07", " | ")  # hết hàng, hết ô của bảng
     text = re.sub(r"[\r\x0b\x0c]", "\n", text).replace("\x1e", "-")
+    text = text.replace("\x01", f" {PICTURE} ")  # \x08 là hình vẽ rời, thường là nét kẻ dưới tiêu đề
     return re.sub(r"[\x00-\x08\x0e-\x1f]", "", text)
 
 
@@ -545,7 +559,9 @@ class _Blocks(HTMLParser):
         self._cells: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag == "tr" and self._cells is None:
+        if tag == "img":
+            self.handle_data(f" {PICTURE} ")
+        elif tag == "tr" and self._cells is None:
             self._cells = []
         elif tag in ("td", "th") and self._cells is not None:
             self._cells.append("")
@@ -610,7 +626,8 @@ def read_vbpl(page: str) -> tuple[dict, str]:
 def read_congbao(page: str) -> dict:
     """Tên, ngày ban hành, ngày hiệu lực và link file Word trên một trang văn bản của Công báo.
 
-    Văn bản dài được đăng qua nhiều số Công báo, mỗi số một file; các file nối theo thứ tự trên trang.
+    Văn bản dài được đăng qua nhiều số Công báo, mỗi số một file; các file nối theo số Công báo
+    ghi trong tên file ("2024_999 + 1000_..."), vì trang có khi xếp số 1001 trước số 997.
     """
     links: dict[str, str] = {}
     for href, name in re.findall(r'<a\s[^>]*href="([^"]+)"[^>]*\stitle="([^"]+\.docx?)"', page):
@@ -619,6 +636,7 @@ def read_congbao(page: str) -> dict:
         raise FetchError("Trang Công báo không có file Word.")
     if len({n.rsplit("_", 1)[-1] for n in links.values()}) > 1:
         raise FetchError("Trang Công báo có nhiều file Word khác nhau, cần chọn tay.")
+    links = dict(sorted(links.items(), key=lambda x: [int(n) for n in re.findall(r"\d+", x[1])[:2]]))
     heading = re.search(r'<h1[^>]*class="title"[^>]*>(.*?)</h1>', page, re.S)
     issued = re.search(r"Ban hành:\s*(\d{2}/\d{2}/\d{4})", page)
     effective = re.search(r"Hiệu lực:\s*(?:</?span>\s*)*(\d{2}/\d{2}/\d{4})", page)
@@ -638,31 +656,53 @@ def _dmy(text: str) -> str:
 # ---------------------------------------------------------------- Tách phần luật khỏi phần chú thích
 
 _TAIL = re.compile(
-    r"^(?:VĂN PHÒNG QUỐC HỘI|XÁC THỰC VĂN BẢN|CHỦ TỊCH QUỐC HỘI|CHỦ NHIỆM|Nơi nhận|[_\-–—*]{5,}|\[1\]"
+    r"^(?:VĂN PHÒNG QUỐC HỘI|XÁC THỰC VĂN BẢN|CHỦ TỊCH QUỐC HỘI|CHỦ NHIỆM|Nơi nhận"
+    r"|.*Nơi nhận:.*XÁC THỰC VĂN BẢN|(?:TM|KT|TL|TUQ)\. ?[A-ZĐ]|(?:BỘ|THỨ) TRƯỞNG$|[_\-–—*]{5,}|\[1\]"
     r"|(?:Bộ luật|Luật|Hiến pháp) này (?:đã )?được Quốc hội .{0,160}thông qua)"
 )
+_SIGNATURE = re.compile(r"(?:TM|KT|TL|TUQ)\. ?[A-ZĐ]|(?:BỘ|THỨ) TRƯỞNG$|Nơi nhận")
 _NOTE_MARK = re.compile(r"\[\d{1,3}\]")
 _LAW_NUMBER = r"(?P<number>\d{1,4} ?/\d{4}/[A-ZĐ0-9\-]+|\d{1,3}-LCT/HĐNN\d)\b"
 # Chịu được lỗi gõ của nguồn: "kể tử ngày", "ngày ngày", thiếu "ngày", "tháng 01 tháng 2027".
 _EFFECT = re.compile(
-    rf"^(?:\d+\.\s*)?(?P<name>.{{3,200}}?) số {_LAW_NUMBER}.{{0,1500}}?"
+    rf"^(?:\d+\.\s*)?(?P<name>.{{3,200}}?) số:? ?{_LAW_NUMBER}.{{0,1500}}?"
     r"có hiệu lực(?: thi hành)?(?: kể)?(?: t[ừử])?"
     r"(?:(?: ngày)* (?P<d>\d{1,2}) tháng (?P<m>\d{1,2}) (?:năm|tháng) (?P<y>\d{4})"
     r"| năm ngân sách (?P<fy>\d{4}))"
 )
 # Luật gốc mà nguồn không ghi ngày hiệu lực (luật cũ, Hiến pháp).
-_BASE = re.compile(rf"^(?P<name>(?:Bộ luật|Luật|Hiến pháp) .{{1,200}}?)(?: số {_LAW_NUMBER}| được Quốc hội)")
+_BASE = re.compile(
+    rf"^(?P<name>(?:Bộ luật|Luật|Hiến pháp|Nghị định|Thông tư)(?: .{{1,200}}?)?)"
+    rf"(?: số {_LAW_NUMBER}| được Quốc hội)"
+)
 
 
 _APPENDIX = re.compile(r"^PHỤ LỤC(?:\s+(?:SỐ\s+)?(?:[IVX]+|\d+))?\s*[.:]?$", re.IGNORECASE)
 _OWN_EFFECT = re.compile(
-    r"^(?:1\. )?(?:Bộ luật|Luật) này có hiệu lực(?: thi hành)?(?: kể)? từ "
+    r"^(?:1\. )?(?:Bộ luật|Luật|Nghị định|Thông tư(?: liên tịch)?) này có hiệu lực(?: thi hành)?(?: kể)? từ "
     r"ngày (\d{1,2}) tháng (\d{1,2}) năm (\d{4})"
 )
 
 
 # Đầu số sau thường ghi "(Tiếp theo ...)", có bản gõ nhầm "(Xem tiếp ...)" như ở cuối số trước.
-_CONTINUED = ("(Tiếp theo Công báo", "(Xem tiếp Công báo")
+_CONTINUED = ("(Tiếp theo Công báo", "(Xem tiếp Công báo", "(Xem tiếp theo Công báo")
+_ISSUE_HEAD = re.compile(r"Số \d+(?: \+ \d+)? Ngày \d")
+_BODY_START = re.compile(
+    r"(?:Phần|Chương|Mục|Tiểu mục|Điều|Phụ lục|Mẫu)\s+(?:số\s+)?[\dIVX]|\d+\.\s|[a-zđ]\)\s",
+    re.IGNORECASE,
+)
+_CHAPTER = re.compile(r"Chương [IVXLC\d]+\.?")
+
+
+def _repeated_chapter(before: list[str], lines: list[str]) -> int:
+    """Số dòng ở đầu số sau chỉ nhắc lại tên chương đang dở ("Chương XI", "GIẢI QUYẾT ...")."""
+    last = next((i for i in range(len(before) - 1, -1, -1) if _CHAPTER.fullmatch(before[i])), None)
+    if last is None or not lines or lines[0] != before[last]:
+        return 0
+    n = 1
+    while n < len(lines) and last + n < len(before) and lines[n] == before[last + n] and lines[n].isupper():
+        n += 1
+    return n
 
 
 def join_issues(parts: list[str]) -> str:
@@ -671,42 +711,64 @@ def join_issues(parts: list[str]) -> str:
     for number, part in enumerate(parts):
         lines = normalize_text(part)
         start = next((i + 1 for i, x in enumerate(lines[:10]) if number and x.startswith(_CONTINUED)), 0)
-        out += [x for x in lines[start:] if not x.startswith(_CONTINUED)]
+        if number and not start and any(_ISSUE_HEAD.match(x) for x in lines[:3]):  # bìa và mục lục của số sau
+            start = next((i for i, x in enumerate(lines[:80]) if _BODY_START.match(x)), 0)
+        lines = [x for x in lines[start:] if not x.startswith(_CONTINUED)]
+        out += lines[_repeated_chapter(out, lines) :]
     return "\n".join(out)
 
 
 def split_appendix(text: str) -> tuple[str, str]:
     """Tách phụ lục đứng sau Điều cuối cùng, để không bị coi là nội dung của Điều đó."""
     lines = normalize_text(text)
-    last = max((i for i, x in enumerate(lines) if RE_ARTICLE.match(x)), default=len(lines))
-    for i in range(last, len(lines)):
-        if _APPENDIX.match(lines[i]):
+    seen = 0
+    for i, line in enumerate(lines):
+        if m := RE_ARTICLE.match(line):
+            seen = int(m[1]) if m[1].isdigit() else seen
+        elif seen and _APPENDIX.match(line) and not _continues(lines, i, seen):
             return "\n".join(lines[:i]), "\n".join(lines[i:])
     return "\n".join(lines), ""
 
 
-def own_details(text: str) -> tuple[str, str | None]:
+def _continues(lines: list[str], at: int, last: int) -> bool:
+    """Sau dòng này còn Điều kế tiếp, nên nó nằm trong nội dung chứ không phải chỗ kết thúc.
+
+    Mẫu quyết định, hợp đồng ở phụ lục cũng có "Điều 1.", nhưng đánh số lại từ đầu.
+    """
+    following = next((m for x in lines[at + 1 :] if (m := RE_ARTICLE.match(x))), None)
+    return following is not None and following[1] == str(last + 1)
+
+
+_SIGNING_DAY = re.compile(
+    r"^(?:1\. )?(?:Nghị định|Thông tư(?: liên tịch)?) này có hiệu lực(?: thi hành)?(?: kể)? từ "
+    r"ngày (?:ký|ban hành)"
+)
+
+
+def own_details(text: str, issued: str | None = None) -> tuple[str, str | None]:
     """Số hiệu ở đầu và ngày hiệu lực trong điều khoản thi hành, của văn bản không phải hợp nhất."""
     lines = normalize_text(text)
     number, effective = "", None
-    for line in lines[:10]:
-        if m := re.search(r"Luật số:\s*(\d{1,4}/\d{4}/QH\d+)", line):
+    for line in lines[:25]:
+        if m := re.search(r"(?:Luật số|Số)\s*:\s*(\d{1,4}/\d{4}/[A-ZĐ][A-ZĐ0-9\-]*)", line):
             number = m[1]
             break
     for line in lines:
         if m := _OWN_EFFECT.match(line):
             effective = date(int(m[3]), int(m[2]), int(m[1])).isoformat()
+        elif issued and not effective and _SIGNING_DAY.match(line):
+            effective = issued
     return number, effective
 
 
 def split_tail(text: str) -> tuple[str, str]:
     """Cắt chữ ký, xác thực và chú thích ở cuối, để không lẫn vào Điều cuối cùng."""
     lines = normalize_text(text)
-    seen_article = False
+    seen = 0
     for i, line in enumerate(lines):
-        if RE_ARTICLE.match(line):
-            seen_article = True
-        elif seen_article and _TAIL.match(line):
+        if m := RE_ARTICLE.match(line):
+            seen = int(m[1]) if m[1].isdigit() else seen
+        elif seen and _TAIL.match(line) and not (_SIGNATURE.match(line) and _continues(lines, i, seen)):
             return "\n".join(lines[:i]), "\n".join(lines[i:])
     return "\n".join(lines), ""
 
@@ -753,6 +815,40 @@ _REPEALED_GROUP = re.compile(r"(?:Phần|Chương|Mục|Tiểu mục)\b.{0,20}\(
 _BARE_ARTICLE = re.compile(r"Điều \d{1,3}[a-zđ]?")
 
 
+def drop_first_copy(text: str) -> tuple[str, bool]:
+    """vbpl.vn có trang đăng toàn văn hai lần liền nhau; giữ bản sau, vốn được ngắt dòng đúng hơn."""
+    lines = normalize_text(text)
+    at = [(i, m[1]) for i, x in enumerate(lines) if (m := RE_ARTICLE.match(x))]
+    starts = [i for i, n in at if n == "1"]
+    if len(starts) < 2:
+        return text, False
+    first, second = starts[:2]
+    size = second - first
+    one = " ".join(lines[first:second]).split()
+    two = " ".join(lines[second : second + size + size // 5 + 5]).split()[: len(one)]
+    headings = [n for i, n in at if first <= i < second]
+    if headings != [n for i, n in at if i >= second][: len(headings)] or len(headings) < 3:
+        return text, False
+    same = sum((Counter(one) & Counter(two)).values()) / max(len(one), 1)
+    if same < 0.97:
+        return text, False
+    return "\n".join(lines[:first] + lines[second:]), True
+
+
+_SIGNED = re.compile(r"(\./\.)[\s|]*(?:(?=(?:TM|KT|TL|TUQ)\. ?[A-ZĐ])|((?:BỘ|THỨ) TRƯỞNG)\b)")
+_LONE_NUMBER = re.compile(r"\n[ \t\xa0|]*(\d{1,4})[ \t\xa0|]*(?=\n)")
+_AFTER_END = re.compile(rf"(\./\.)(?:[\s|]|\d|{re.escape(PICTURE)})*$")
+
+
+def tidy_source(text: str) -> str:
+    """Sửa vài chỗ dính của nguồn trước khi tách."""
+    text = re.sub(r"(?m)^Điều(\d+\.)", r"Điều \1", text)
+    text = re.sub(r"(?m)^(Điều \d+\..*[a-zà-ỹ])\d{1,2}$", r"\1", text)  # số chú thích dính vào tên Điều
+    text = _SIGNED.sub(lambda m: f"{m[1]}\n" + (f"{m[2]}\n" if m[2] else ""), text)
+    # File Word và trang web không có số trang: dòng chỉ có số là mẫu số của công thức ("12" tháng).
+    return _LONE_NUMBER.sub(r" | \1", text)
+
+
 def close_bare_articles(text: str) -> str:
     """Thêm dấu chấm cho văn bản ghi "Điều 5" thành dòng riêng, không tên Điều (Hiến pháp, luật cũ)."""
     lines = normalize_text(text)
@@ -777,7 +873,9 @@ def explain_gaps(issues: list[str], body: str) -> list[str]:
 def inspect(text: str, *, today: date | None = None) -> dict:
     """Tách một văn bản và trả về các đoạn kèm số liệu, mục cần người xem."""
     today = today or date.today()
+    text, repeated = drop_first_copy(tidy_source(text))
     body, tail = split_tail(close_bare_articles(text))
+    body = _AFTER_END.sub(r"\1", body)
     body, appendix = split_appendix(body)
     if not appendix:  # bản gốc đặt phụ lục sau chữ ký
         rest = tail.split("\n")
@@ -789,6 +887,8 @@ def inspect(text: str, *, today: date | None = None) -> dict:
     body = _NOTE_MARK.sub("", body)
     result = split_text(body)
     issues = explain_gaps(result.warnings, body)
+    if repeated:
+        issues.append("Nguồn đăng toàn văn hai lần, đã giữ bản sau.")
     if appendix:
         lines = len(appendix.splitlines())
         issues.append(f"Có phụ lục ({lines} dòng) để ở file riêng, chưa tách thành đoạn.")
@@ -805,9 +905,12 @@ def inspect(text: str, *, today: date | None = None) -> dict:
         heading, _, rest = content.strip().partition("\n")
         if not rest.strip() and len(heading) < 60:
             issues.append(f"Điều {number} chỉ có tiêu đề.")
+    pictured = [n for n, x in articles.items() if PICTURE in x]
+    if pictured:
+        issues.append(f"Có công thức hoặc hình dạng ảnh, chưa đọc được: Điều {', '.join(pictured)}.")
     # Cắt nhầm giữa chừng thì Điều kế tiếp sẽ nằm ở phần bị cắt.
     last = max((int(n) for n in articles if n.isdigit()), default=0)
-    if any((m := RE_ARTICLE.match(x)) and m.group(1) == str(last + 1) for x in tail.split("\n")):
+    if _continues(["", *tail.split("\n")], 0, last):
         issues.append(f"Phần cuối bị cắt vẫn còn Điều {last + 1}.")
     issues += [f"Không đọc được dòng lịch sử sửa đổi: {x}" for x in unread]
     for item in history:
@@ -859,7 +962,7 @@ def process(entry: dict, fetcher: Fetcher, raw: Path, processed: Path, refresh: 
             sources.append(_cached(path, lambda u=file_url: fetcher.get(u), refresh))
             parts.append(read_word(path))
         source, text = b"".join(sources), join_issues(parts)
-        number, effective = own_details(text)
+        number, effective = own_details(text, info["issued"])
         meta = {"source_title": info["title"], "doc_number": number,
                 "effective_from": effective or info["effective"], "source_status": None}
 
