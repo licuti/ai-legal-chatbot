@@ -200,3 +200,9 @@ def test_rephrase_searches_again_but_keeps_the_user_question(ask):
 def test_clear_question_is_not_rephrased(ask):
     llm = FakeLLM()
     assert ask(llm, question=FULL).json()["status"] == "answered" and llm.rewrites == []
+
+
+def test_sources_name_their_chapter(ask):
+    llm = FakeLLM()
+    ask(llm, question=FULL)
+    assert all("Chương" in s.label for s in llm.requests[0].sources)

@@ -102,6 +102,12 @@ def _no_basis(result: ChatResult) -> ChatResult:
     return result
 
 
+def _source_label(hit: Hit) -> str:
+    """Kèm tên chương, mục: nhiều điều chỉ đúng cho một đối tượng mà trong nội dung điều không nhắc lại."""
+    where = f" ({' > '.join(hit.path)})" if hit.path else ""
+    return f"{hit.document_title} - {hit.citation}{where}"
+
+
 def _citation(hit: Hit, as_of: date) -> dict:
     return {
         "document": hit.document_title,
@@ -193,7 +199,7 @@ def prepare_answer(
     if not hits:
         return Prepared(_no_basis(result), tenant)
 
-    sources = [Source(i, f"{h.document_title} - {h.citation}", h.text) for i, h in enumerate(hits, 1)]
+    sources = [Source(i, _source_label(h), h.text) for i, h in enumerate(hits, 1)]
     request = AnswerRequest(question=question, sources=sources, tone=tenant.tone, as_of=as_of.isoformat())
     return Prepared(result, tenant, hits, request)
 
