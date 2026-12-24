@@ -4,6 +4,12 @@
 
 ## [Chưa phát hành]
 
+### Danh mục toàn bộ luật
+- `ingest/catalog/luat.json`: 220 văn bản đang áp dụng và 53 bản sắp có hiệu lực, lấy từ Công báo và vbpl.vn; `luat-loai.json` ghi 40 luật đã bị thay thế. Chưa nạp vào cơ sở dữ liệu.
+- `ingest.official` đọc được số thứ tự Word tự đánh, phụ lục đặt sau chữ ký, văn bản ghi "Điều 5" không có dấu chấm.
+- `ingest.official` đọc được nghị định, thông tư: nối đúng thứ tự các số Công báo, cắt chữ ký, giữ mẫu số của công thức, đánh dấu và báo công thức dạng ảnh.
+- ADR 0015 (đề xuất): cách tra cứu phụ lục của Luật Đầu tư.
+
 ### Hạn mức và tính năng theo gói, áp ở máy chủ
 - Mỗi khách có số câu hỏi mỗi ngày theo gói, tính chung khung chat và API: `PLAN_TRIAL_DAILY_LIMIT` (50), `PLAN_WIDGET_DAILY_LIMIT` (300), `PLAN_API_DAILY_LIMIT` (1000). Hết lượt trả `429 daily_quota_reached`; khung chat báo đã hết lượt trong ngày.
 - **Thay đổi hành vi:** `/v1/chat` và `/v1/chat/stream` chỉ chạy với gói Chuyên nghiệp; phong thái, câu miễn trừ và kênh liên hệ riêng cần gói Cơ bản trở lên. Gói thiếu tính năng nhận `403 plan_feature_locked`. Trước khi cập nhật, xem khách nào đang dùng API mà chưa ở gói `api` (`list-tenants` nay in cả gói).
