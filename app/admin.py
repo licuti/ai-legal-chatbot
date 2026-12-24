@@ -4,7 +4,7 @@
     python -m app.admin reset-admin-password --username ten
     python -m app.admin remove-admin --username ten
 
-    python -m app.admin create-tenant --name "Công ty A" --fields lao_dong,bao_hiem_xa_hoi
+    python -m app.admin create-tenant --name "Công ty A" --fields lao_dong,bao_hiem_xa_hoi [--plan api]
     python -m app.admin create-key --tenant <uuid> --kind sk --label "máy chủ chính"
     python -m app.admin list-tenants
     python -m app.admin list-signups
@@ -27,10 +27,12 @@ from datetime import date
 from app.auth import generate_key, hash_key
 from app.db import connect_admin
 from app.owner_auth import ROLES, create_admin, remove_admin, reset_password
-from app.plans import PAID_CODES, PLAN_CODES
+from app.plans import DEFAULT_PLAN, PAID_CODES, PLAN_CODES
 
 
-def create_tenant(conn, name: str, fields: list[str], origins: list[str]) -> str:
+def create_tenant(conn, name: str, fields: list[str], origins: list[str], plan: str = DEFAULT_PLAN) -> str:
+    if plan not in PLAN_CODES:
+        raise ValueError(f"Gói không tồn tại: {plan}")
     rows = conn.execute("SELECT code, status FROM fields WHERE code = ANY(%s)", (fields,)).fetchall()
     status = {r["code"]: r["status"] for r in rows}
     for f in fields:
@@ -38,7 +40,8 @@ def create_tenant(conn, name: str, fields: list[str], origins: list[str]) -> str
             raise ValueError(f"Lĩnh vực không tồn tại: {f}")
         if status[f] == "not_available":
             raise ValueError(f"Lĩnh vực '{f}' chưa mở (not_available).")
-    tid = str(conn.execute("INSERT INTO tenants (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"])
+    tid = str(conn.execute("INSERT INTO tenants (name, plan) VALUES (%s, %s) RETURNING id",
+                           (name, plan)).fetchone()["id"])
     conn.execute("INSERT INTO tenant_configs (tenant_id) VALUES (%s)", (tid,))
     for f in fields:
         conn.execute("INSERT INTO tenant_fields (tenant_id, field_code) VALUES (%s, %s)", (tid, f))
@@ -126,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--name", required=True)
     t.add_argument("--fields", required=True)
     t.add_argument("--origins", default="")
+    t.add_argument("--plan", choices=sorted(PLAN_CODES), default=DEFAULT_PLAN)
     k = sub.add_parser("create-key")
     k.add_argument("--tenant", required=True)
     k.add_argument("--kind", choices=["pk", "sk"], default="sk")
@@ -165,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Đã hủy hóa đơn.")
         elif a.cmd == "create-tenant":
             tid = create_tenant(conn, a.name, [f for f in a.fields.split(",") if f],
-                                [o for o in a.origins.split(",") if o])
+                                [o for o in a.origins.split(",") if o], a.plan)
             print(f"Đã tạo tenant: {tid}")
         elif a.cmd == "create-key":
             print("Khóa API (chỉ hiện một lần, hãy lưu ngay):")
@@ -191,8 +195,8 @@ def main(argv: list[str] | None = None) -> int:
             mark_paid(conn, a.code)
             print("Đã xác nhận thanh toán.")
         else:
-            for r in conn.execute("SELECT id, name, status FROM tenants ORDER BY created_at"):
-                print(r["id"], r["status"], r["name"])
+            for r in conn.execute("SELECT id, name, status, plan FROM tenants ORDER BY created_at"):
+                print(r["id"], r["status"], r["plan"], r["name"])
     return 0
 
 

@@ -18,7 +18,7 @@ def client(settings_env):
 
 @pytest.fixture
 def tenant(conn, sample_doc):
-    tid = create_tenant(conn, "Công ty Widget", ["lao_dong"], [ORIGIN])
+    tid = create_tenant(conn, "Công ty Widget", ["lao_dong"], [ORIGIN], "api")
     return {"id": tid, "pk": create_key(conn, tid, "pk"), "sk": create_key(conn, tid, "sk")}
 
 

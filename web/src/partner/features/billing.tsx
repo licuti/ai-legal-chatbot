@@ -5,8 +5,9 @@ import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableRow } from '@/components/ui/table'
-import { isoDay, viDay, vnd } from '@/lib/format'
+import { count, isoDay, viDay, vnd } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { api, refresh } from '../lib/api'
 import { copy } from '../lib/copy'
@@ -18,6 +19,7 @@ export function BillingView({ billing: b }: { billing: Billing }) {
   return (
     <Page>
       <PageHeader title="Gói và hóa đơn" note="Đổi gói và xem thông tin chuyển khoản." />
+      <QuestionsToday today={b.questions_today} />
       <h2 className="text-xl">Gói dịch vụ</h2>
       {b.requested_plan && !billed && (
         <Alert role="status"><InfoIcon /><AlertDescription>Đã nhận yêu cầu chuyển sang gói {planName(b.requested_plan)}. Hóa đơn sẽ hiện bên dưới sau khi hai bên thống nhất.</AlertDescription></Alert>
@@ -33,6 +35,26 @@ export function BillingView({ billing: b }: { billing: Billing }) {
   )
 }
 
+function QuestionsToday({ today: { used, limit } }: { today: Billing['questions_today'] }) {
+  const out = used >= limit
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>Câu hỏi hôm nay</h2></CardTitle>
+        <CardDescription>Tính chung khung chat và API, tính lại từ 0 giờ mỗi ngày.</CardDescription>
+        {out && <CardAction><StatusBadge tone="bad">Hết lượt</StatusBadge></CardAction>}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Progress value={used} max={limit} getAriaValueText={() => `${count(used)} trên ${count(limit)} câu`}>
+          <ProgressLabel>Đã dùng</ProgressLabel>
+          <ProgressValue>{() => `${count(used)}/${count(limit)} câu`}</ProgressValue>
+        </Progress>
+        {out && <p role="status">Chatbot tạm ngừng trả lời tới hết hôm nay. Cần thêm lượt thì chuyển sang gói cao hơn.</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
 function PlanItem({ plan: p, current, requested }: { plan: Plan; current: boolean; requested: boolean }) {
   return (
     <Card className={cn(current && 'ring-2 ring-primary')}>
@@ -43,6 +65,7 @@ function PlanItem({ plan: p, current, requested }: { plan: Plan; current: boolea
       </CardHeader>
       <CardContent className="mt-auto font-head text-2xl font-semibold text-foreground">
         {p.price_vnd_month === null ? 'Liên hệ báo giá' : p.price_vnd_month ? `${vnd(p.price_vnd_month)}/tháng` : 'Miễn phí'}
+        <p className="font-sans text-sm font-normal text-muted-foreground">Tối đa {count(p.daily_questions)} câu hỏi mỗi ngày</p>
       </CardContent>
       {!current && !requested && p.price_vnd_month !== 0 && (
         <CardFooter>

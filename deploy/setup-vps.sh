@@ -74,7 +74,7 @@ fi
 
 echo "==> 6/6 Tạo tenant mẫu và khởi động dịch vụ"
 if [ "$(as_owner .venv/bin/python -m app.admin list-tenants | wc -l)" -eq 0 ]; then
-  OUT="$(as_owner .venv/bin/python -m app.admin create-tenant --name "Tenant thử" --fields lao_dong,bao_hiem_xa_hoi)"
+  OUT="$(as_owner .venv/bin/python -m app.admin create-tenant --name "Tenant thử" --fields lao_dong,bao_hiem_xa_hoi --plan api)"
   TID="$(echo "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | head -1)"
   echo "$OUT"
   as_owner .venv/bin/python -m app.admin create-key --tenant "$TID" --kind sk --label "khóa thử"

@@ -19,7 +19,7 @@ beforeEach(() => {
   const today = isoDay(new Date())
   data = {
     '': {
-      id: 't1', name: 'Công ty A', status: 'active', origins: ['https://a.example'], config: { tone: 'lịch sự', disclaimer: null, handoff: { Hotline: '0900' } },
+      id: 't1', name: 'Công ty A', status: 'active', can_customize: true, origins: ['https://a.example'], config: { tone: 'lịch sự', disclaimer: null, handoff: { Hotline: '0900' } },
       fields: [{ code: 'lao_dong', name: 'Lao động', status: 'experimental', enabled: true }, { code: 'dat_dai', name: 'Đất đai', status: 'not_available', enabled: false }],
     },
     '/keys': { keys: [
@@ -27,8 +27,8 @@ beforeEach(() => {
       { id: 'k2', kind: 'sk', prefix: 'sk_live_bbbb', label: 'Cũ', last_used_at: null, revoked_at: null, current: false },
     ] },
     '/billing': {
-      plan: 'trial', prices_provisional: true, requested_plan: null, bank: { bank: 'NH Mẫu', account: '000111', holder: 'CTY MAU' },
-      plans: [{ code: 'trial', name: 'Dùng thử', price_vnd_month: 0, summary: 'a' }, { code: 'widget', name: 'Cơ bản', price_vnd_month: 990000, summary: 'b' }],
+      plan: 'trial', prices_provisional: true, questions_today: { used: 12, limit: 50 }, requested_plan: null, bank: { bank: 'NH Mẫu', account: '000111', holder: 'CTY MAU' },
+      plans: [{ code: 'trial', name: 'Dùng thử', price_vnd_month: 0, summary: 'a', daily_questions: 50 }, { code: 'widget', name: 'Cơ bản', price_vnd_month: 990000, summary: 'b', daily_questions: 300 }],
       invoices: [{ code: 'HD-1', plan: 'widget', amount_vnd: 990000, status: 'unpaid', due_on: '2020-01-01', paid_at: null }],
     },
     '/usage': {
@@ -95,6 +95,22 @@ it('lưu kênh liên hệ, bỏ dòng còn thiếu', async () => {
   await user.type(screen.getAllByLabelText('Tên kênh')[1], 'Zalo')
   await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
   await waitFor(() => expect(sent()).toEqual([{ method: 'PUT', path: '/config', body: { tone: 'lịch sự', disclaimer: '', handoff: { Hotline: '0900' } } }]))
+})
+
+it('gói không có phong thái riêng thì báo trước khi nhập', async () => {
+  data[''].can_customize = false
+  render(<App />)
+  await go('Câu trả lời')
+  screen.getByText(/chưa đặt được nội dung mới/)
+})
+
+it('trang gói nêu số câu đã dùng, hết lượt thì nói rõ', async () => {
+  data['/billing'].questions_today = { used: 50, limit: 50 }
+  render(<App />)
+  await go('Gói và hóa đơn')
+  screen.getByText('50/50 câu')
+  screen.getByText('Hết lượt')
+  screen.getByText('Tối đa 300 câu hỏi mỗi ngày')
 })
 
 it('không cho tắt hết lĩnh vực, không bật được lĩnh vực chưa mở', async () => {

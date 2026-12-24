@@ -9,7 +9,9 @@ from app.auth import Principal, authenticate
 from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
-from app.plans import PAID_CODES, PLANS, PRICES_PROVISIONAL
+from app.plans import PAID_CODES, PRICES_PROVISIONAL, public_plans
+from app.quota import questions_today
+from app.ratelimit import RateLimiter, get_rate_limiter
 
 router = APIRouter(prefix="/v1/tenant/billing", tags=["billing"])
 
@@ -24,7 +26,8 @@ def _current_plan(conn, tenant_id: str) -> str:
 
 @router.get("")
 def billing(principal: Principal = Depends(authenticate),
-            settings: Settings = Depends(get_settings)) -> dict:
+            settings: Settings = Depends(get_settings),
+            limiter: RateLimiter = Depends(get_rate_limiter)) -> dict:
     with connect(principal.tenant_id) as conn:
         plan = _current_plan(conn, principal.tenant_id)
         pending = conn.execute("SELECT plan FROM plan_requests WHERE tenant_id = %s AND status = 'pending'",
@@ -35,7 +38,8 @@ def billing(principal: Principal = Depends(authenticate),
             (principal.tenant_id,)).fetchall()
     bank = {"bank": settings.bank_name, "account": settings.bank_account_number,
             "holder": settings.bank_account_name}
-    return {"plan": plan, "plans": PLANS, "prices_provisional": PRICES_PROVISIONAL,
+    return {"plan": plan, "plans": public_plans(settings), "prices_provisional": PRICES_PROVISIONAL,
+            "questions_today": questions_today(limiter, settings, principal.tenant_id, plan),
             "requested_plan": pending["plan"] if pending else None,
             "invoices": invoices, "bank": bank if all(bank.values()) else None}
 

@@ -18,6 +18,7 @@ app/
 ├── llm.py             # Anthropic (API thật) và Extractive (không cần khóa, để chạy thử)
 ├── chat.py            # luồng trả lời, kiểm tra trích dẫn, chuyển người thật
 ├── service.py         # lõi một lượt hỏi đáp (dùng chung cho sk và widget)
+├── quota.py           # số câu hỏi mỗi ngày và tính năng theo gói
 ├── ratelimit.py       # giới hạn tốc độ: bộ nhớ hoặc Redis
 ├── widget_token.py    # token phiên widget ký HMAC
 ├── origins.py, cors.py # chuẩn hóa Origin; CORS cho /v1/widget/*
@@ -53,7 +54,7 @@ Chuyển chỉ mục vector sang pgvector (khi kho rất lớn); tài liệu n�
 python -m app.migrate
 python -m ingest.load data/processed/FILE.chunks.jsonl --doc-number 45/2019/QH14 \
     --title "Bộ luật Lao động 2019" --effective-from 2021-01-01 --fields lao_dong
-python -m app.admin create-tenant --name "Công ty thử" --fields lao_dong
+python -m app.admin create-tenant --name "Công ty thử" --fields lao_dong --plan api
 python -m app.admin create-key --tenant <uuid> --kind sk
 uvicorn app.main:app --reload
 python -m eval.retrieval            # đo chất lượng truy xuất

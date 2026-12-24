@@ -13,6 +13,8 @@ from app.auth import Principal, authenticate
 from app.db import connect
 from app.errors import ApiError
 from app.origins import normalize_origin
+from app.plans import CUSTOM_VOICE, has_feature
+from app.quota import require_feature
 
 router = APIRouter(prefix="/v1/tenant", tags=["tenant"])
 
@@ -57,6 +59,7 @@ def get_tenant(principal: Principal = Depends(authenticate)) -> dict:
             "SELECT origin FROM tenant_origins WHERE tenant_id = %s ORDER BY origin", (principal.tenant_id,))]
     return {
         **t,
+        "can_customize": has_feature(principal.plan, CUSTOM_VOICE),
         "config": {"tone": cfg.get("tone"), "disclaimer": cfg.get("disclaimer"),
                    "handoff": cfg.get("handoff") or {}},
         "fields": [{**f, "enabled": f["code"] in enabled} for f in fields],
@@ -66,7 +69,10 @@ def get_tenant(principal: Principal = Depends(authenticate)) -> dict:
 
 @router.put("/config")
 def update_config(body: ConfigUpdate, principal: Principal = Depends(authenticate)) -> dict:
-    """Chỉ đổi phong thái, câu miễn trừ và kênh chuyển người thật; không đổi được quy tắc nền tảng."""
+    """Chỉ đổi phong thái, câu miễn trừ và kênh chuyển người thật; không đổi được quy tắc nền tảng.
+
+    Gói không có tính năng này vẫn giữ và xóa được cấu hình cũ (ví dụ sau khi hạ gói), chỉ không đặt được mới.
+    """
     changes: dict[str, object] = {}
     if body.tone is not None:
         changes["tone"] = _single_line(body.tone)
@@ -79,6 +85,12 @@ def update_config(body: ConfigUpdate, principal: Principal = Depends(authenticat
     if not changes:
         raise ApiError(422, "nothing_to_update", "Không có trường nào để cập nhật.")
     with connect(principal.tenant_id) as conn:
+        if not has_feature(principal.plan, CUSTOM_VOICE):
+            current = conn.execute(
+                "SELECT tone, disclaimer, handoff FROM tenant_configs WHERE tenant_id = %s",
+                (principal.tenant_id,)).fetchone()
+            if any(value and value != current[column] for column, value in changes.items()):
+                require_feature(principal.plan, CUSTOM_VOICE, "Phong thái, câu miễn trừ, kênh liên hệ riêng")
         for column, value in changes.items():
             if column == "handoff":
                 conn.execute("UPDATE tenant_configs SET handoff = %s::jsonb WHERE tenant_id = %s",

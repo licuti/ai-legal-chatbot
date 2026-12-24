@@ -469,12 +469,13 @@
     actions(turn, cites).forEach(function (n) { box.appendChild(n); });
   }
 
+  function outOfQuestions(e) { return e.code === 'demo_limit_reached' || e.code === 'daily_quota_reached'; }
   function renderError(box, question, e) {
     clear(box);
-    if (e.code === 'demo_limit_reached') {  // hết lượt hỏi thử không phải là lỗi: mời đăng ký, không cho bấm thử lại
+    if (outOfQuestions(e)) {  // hết lượt trong ngày không phải là lỗi: không cho bấm thử lại, bản hỏi thử thì mời đăng ký
       box.appendChild(el('div', { class: 'text basis' }, [
         el('p', { text: friendly(e) }),
-        signup ? el('a', { class: 'cta', href: signup, text: 'Đăng ký dùng thử' }) : null]));
+        signup && e.code === 'demo_limit_reached' ? el('a', { class: 'cta', href: signup, text: 'Đăng ký dùng thử' }) : null]));
       return;
     }
     box.appendChild(el('div', { class: 'fail', text: friendly(e) }));
@@ -490,6 +491,7 @@
     if (e.code === 'demo_limit_reached') {
       return e.message + ' Mai bạn hỏi tiếp được' + (signup ? ', hoặc đăng ký để dùng thử trên trang web của bạn.' : '.');
     }
+    if (e.code === 'daily_quota_reached') return e.message;
     if (e.status === 429) return 'Bạn gửi hơi nhanh. Vui lòng chờ khoảng một phút rồi thử lại.';
     if (e.status === 403) return 'Hộp hỏi đáp chưa được phép hoạt động trên trang này.';
     if (e.status === 422) return e.message;

@@ -1,9 +1,10 @@
 """Widget nhúng: khóa công khai (pk_) đổi lấy token phiên ngắn hạn, rồi hỏi đáp bằng token.
 
 Bảo vệ: (1) pk_ chỉ có tác dụng với Origin đã đăng ký của tenant; (2) token gắn với Origin và phiên,
-hết hạn sau widget_token_ttl_seconds; (3) giới hạn tốc độ theo phiên và theo tenant.
+hết hạn sau widget_token_ttl_seconds; (3) giới hạn tốc độ theo phiên và theo tenant; (4) hạn mức câu hỏi
+mỗi ngày theo gói của tenant (app/quota.py).
 Lưu ý: Origin do trình duyệt gửi, chỉ chặn việc nhúng trái phép từ trình duyệt; kẻ gọi trực tiếp bằng
-máy chủ có thể giả Origin, nên giới hạn tốc độ là lớp bảo vệ chính chống lạm dụng khóa pk_.
+máy chủ có thể giả Origin, nên hạn mức theo gói là lớp bảo vệ chính chống dùng ké khóa pk_.
 """
 
 from __future__ import annotations
@@ -21,13 +22,14 @@ from pydantic import BaseModel, Field
 
 from app import widget_token
 from app.api.chat import SSE_HEADERS, History, get_llm, to_turns
-from app.auth import bearer_token, hash_key, lookup_key
+from app.auth import bearer_token, hash_key, lookup_key, session_plan
 from app.chat import DEFAULT_DISCLAIMER
 from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
 from app.llm import LLMProvider
 from app.origins import normalize_origin
+from app.quota import spend_question
 from app.ratelimit import DAY_SECONDS, RateLimiter, enforce, get_rate_limiter
 from app.service import begin_stream, handle_chat, run_stream
 from app.suggestions import suggestions_for
@@ -142,10 +144,15 @@ def _visitor(request: Request, session_id: str) -> str:
     return f"ip:{ipaddress.ip_network((ip, 64), strict=False) if ip.version == 6 else ip}"
 
 
-def _enforce_demo(session: widget_token.WidgetSession, request: Request, settings: Settings,
-                  limiter: RateLimiter) -> None:
-    """Giới hạn theo ngày cho khóa hỏi thử. Địa chỉ IP chỉ giữ dưới dạng băm và tự hết hạn sau một ngày."""
+def _spend(session: widget_token.WidgetSession, request: Request, settings: Settings,
+           limiter: RateLimiter) -> None:
+    """Trừ một lượt trong ngày: hạn mức theo gói, riêng khóa hỏi thử có giới hạn riêng thay cho gói.
+
+    Địa chỉ IP của người hỏi thử chỉ giữ dưới dạng băm và tự hết hạn sau một ngày.
+    """
+    plan = session_plan(session.tenant_id, session.key_id)
     if not session.demo:
+        spend_question(limiter, settings, session.tenant_id, plan, end_user=True)
         return
     visitor = hash_key(_visitor(request, session.session_id))[:32]
     for key, limit, message in (
@@ -169,7 +176,7 @@ def widget_chat(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> dict:
     session = _widget_session(authorization, origin, settings, limiter)
-    _enforce_demo(session, request, settings, limiter)
+    _spend(session, request, settings, limiter)
     return handle_chat(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
                        as_of=body.as_of, provider=provider, settings=settings,
                        history=to_turns(body.history))
@@ -186,7 +193,7 @@ def widget_chat_stream(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> StreamingResponse:
     session = _widget_session(authorization, origin, settings, limiter)
-    _enforce_demo(session, request, settings, limiter)
+    _spend(session, request, settings, limiter)
     plan = begin_stream(tenant_id=session.tenant_id, question=body.question, session_id=session.session_id,
                         as_of=body.as_of, settings=settings, provider=provider,
                         history=to_turns(body.history))

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { PlusIcon } from 'lucide-react'
+import { InfoIcon, PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Page, PageHeader, useSubmit } from '@/components/common'
 import { StatusBadge, type Tone } from '@/components/status-badge'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -18,13 +19,13 @@ export function AnswersView({ tenant }: { tenant: Tenant }) {
   return (
     <Page>
       <PageHeader title="Câu trả lời" note="Cách chatbot nói với khách và lĩnh vực được phép trả lời." />
-      <VoiceForm config={tenant.config} />
+      <VoiceForm config={tenant.config} locked={!tenant.can_customize} />
       <FieldsForm fields={tenant.fields} />
     </Page>
   )
 }
 
-function VoiceForm({ config }: { config: Config }) {
+function VoiceForm({ config, locked }: { config: Config; locked: boolean }) {
   const [tone, setTone] = useState(config.tone ?? '')
   const [disclaimer, setDisclaimer] = useState(config.disclaimer ?? '')
   const nextId = useRef(0)
@@ -46,6 +47,9 @@ function VoiceForm({ config }: { config: Config }) {
       <CardContent>
         <form onSubmit={submit}>
           <FieldGroup>
+            {locked && (
+              <Alert role="note"><InfoIcon /><AlertDescription>Gói đang dùng chưa đặt được nội dung mới ở phần này, chỉ xóa được nội dung cũ. Xem các gói ở mục Gói và hóa đơn.</AlertDescription></Alert>
+            )}
             <Field>
               <FieldLabel htmlFor="tone">Phong thái trả lời</FieldLabel>
               <Input id="tone" aria-describedby="tone-hint" value={tone} onChange={(e) => setTone(e.target.value)} minLength={3} maxLength={200} required />

@@ -30,6 +30,10 @@ class RateLimiter(Protocol):
         """Ghi một lượt. Trả về (được phép, số giây phải chờ nếu bị chặn)."""
         ...
 
+    def count(self, key: str, window: int = WINDOW_SECONDS) -> int:
+        """Số lượt đã ghi trong cửa sổ hiện tại (gồm cả lượt bị chặn), không ghi thêm."""
+        ...
+
 
 class MemoryRateLimiter:
     def __init__(self, clock=time.time) -> None:
@@ -48,6 +52,12 @@ class MemoryRateLimiter:
             self._windows[key] = (index, count, now + left)
         return (True, 0) if count <= limit else (False, left)
 
+    def count(self, key: str, window: int = WINDOW_SECONDS) -> int:
+        index, _ = _window(self._clock(), window)
+        with self._lock:
+            seen, count, _ = self._windows.get(key, (index, 0, 0.0))
+        return count if seen == index else 0
+
 
 class RedisRateLimiter:
     def __init__(self, client, clock=time.time) -> None:
@@ -62,6 +72,10 @@ class RedisRateLimiter:
         pipe.expire(redis_key, window + WINDOW_SECONDS)
         count = int(pipe.execute()[0])
         return (True, 0) if count <= limit else (False, left)
+
+    def count(self, key: str, window: int = WINDOW_SECONDS) -> int:
+        index, _ = _window(self._clock(), window)
+        return int(self._r.get(f"rl:{key}:{index}") or 0)
 
 
 @lru_cache

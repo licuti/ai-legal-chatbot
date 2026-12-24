@@ -170,7 +170,7 @@ def test_basis_gate_thresholds(conn, embedded):
 def test_api_uses_hybrid_and_survives_bad_embedding_config(settings_env, conn, sample_doc, monkeypatch):
     from fastapi.testclient import TestClient
 
-    tenant = create_tenant(conn, "T", ["lao_dong"], [])
+    tenant = create_tenant(conn, "T", ["lao_dong"], [], "api")
     key = create_key(conn, tenant, "sk")
     q = {"question": "Điều kiện thành lập câu lạc bộ là gì?"}
 

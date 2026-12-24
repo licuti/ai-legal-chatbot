@@ -14,7 +14,7 @@ from app.config import Settings, get_settings
 from app.db import connect
 from app.errors import ApiError
 from app.origins import normalize_origin
-from app.plans import PLANS, PRICES_PROVISIONAL
+from app.plans import PRICES_PROVISIONAL, public_plans
 from app.ratelimit import RateLimiter, enforce, get_rate_limiter
 
 router = APIRouter(tags=["site"])
@@ -78,7 +78,7 @@ def site_info(settings: Settings = Depends(get_settings)) -> dict:
         fields = conn.execute(
             "SELECT code, name, status FROM fields ORDER BY status = 'not_available', code DESC").fetchall()
     demo = settings.public_demo_key
-    return {"fields": fields, "plans": PLANS, "prices_provisional": PRICES_PROVISIONAL,
+    return {"fields": fields, "plans": public_plans(settings), "prices_provisional": PRICES_PROVISIONAL,
             "demo_key": demo if demo.startswith("pk_") else None}
 
 

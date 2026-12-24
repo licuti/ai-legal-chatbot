@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 60  # mỗi khóa API (sk) hoặc mỗi phiên widget
     rate_limit_tenant_per_minute: int = 600  # tổng của một tenant
     rate_limit_backend: str = "memory"  # memory (một tiến trình) | redis (nhiều tiến trình)
+    # Số câu hỏi mỗi ngày (giờ Việt Nam) của một tenant theo gói, tính chung widget và API.
+    plan_trial_daily_limit: int = 50
+    plan_widget_daily_limit: int = 300
+    plan_api_daily_limit: int = 1000
     max_input_chars: int = 4000
     widget_token_ttl_seconds: int = 1800
 
