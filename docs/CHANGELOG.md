@@ -4,6 +4,14 @@
 
 ## [Chưa phát hành]
 
+### Hạn mức và tính năng theo gói, áp ở máy chủ
+- Mỗi khách có số câu hỏi mỗi ngày theo gói, tính chung khung chat và API: `PLAN_TRIAL_DAILY_LIMIT` (50), `PLAN_WIDGET_DAILY_LIMIT` (300), `PLAN_API_DAILY_LIMIT` (1000). Hết lượt trả `429 daily_quota_reached`; khung chat báo đã hết lượt trong ngày.
+- **Thay đổi hành vi:** `/v1/chat` và `/v1/chat/stream` chỉ chạy với gói Chuyên nghiệp; phong thái, câu miễn trừ và kênh liên hệ riêng cần gói Cơ bản trở lên. Gói thiếu tính năng nhận `403 plan_feature_locked`. Trước khi cập nhật, xem khách nào đang dùng API mà chưa ở gói `api` (`list-tenants` nay in cả gói).
+- Khóa hỏi thử của trang chủ giữ giới hạn riêng, không tính vào hạn mức của gói.
+- Thu hồi khóa `pk_` có hiệu lực ngay với cả phiên khung chat đang mở, thay vì chờ phiên hết hạn.
+- `/dashboard` hiện số câu đã dùng hôm nay; bảng gói ở trang giới thiệu có số câu mỗi ngày. `create-tenant` thêm `--plan`.
+- Không có migration.
+
 ### Trả lời tự nhiên hơn
 - Câu hỏi không tìm ra căn cứ được AI đổi sang thuật ngữ luật rồi tìm lại một lần.
 - Chỉ dẫn trả lời: kết luận ngay câu đầu, nói theo tình huống người hỏi, lời thường, ngắn gọn.

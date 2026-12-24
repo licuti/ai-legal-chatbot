@@ -61,7 +61,7 @@ fi
 
 echo "==> Tenant mẫu"
 if [ "$(tools python -m app.admin list-tenants | wc -l)" -eq 0 ]; then
-  OUT="$(tools python -m app.admin create-tenant --name "Tenant thử" --fields lao_dong,bao_hiem_xa_hoi)"
+  OUT="$(tools python -m app.admin create-tenant --name "Tenant thử" --fields lao_dong,bao_hiem_xa_hoi --plan api)"
   TID="$(echo "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | head -1)"
   echo "$OUT"
   tools python -m app.admin create-key --tenant "$TID" --kind sk --label "khóa thử"

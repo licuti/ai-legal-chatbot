@@ -12,7 +12,7 @@ def client(settings_env):
 
 @pytest.fixture
 def sk(conn, sample_doc):
-    tid = create_tenant(conn, "Công ty API", ["lao_dong"], [])
+    tid = create_tenant(conn, "Công ty API", ["lao_dong"], [], "api")
     return tid, create_key(conn, tid, "sk")
 
 

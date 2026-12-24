@@ -37,11 +37,14 @@
       return el('th', Object.assign({ scope: 'col' }, cls(i)), [el('b', { text: p.name }), el('span', { 'class': 'p', text: price(p.price_vnd_month) }),
         el('span', { text: p.price_vnd_month ? 'mỗi tháng' : '' })]);
     })))]));
-    table.appendChild(el('tbody', {}, rows.map(function (f) {
+    var asked = el('tr', {}, [el('th', { scope: 'row', text: 'Số câu hỏi mỗi ngày' })].concat(plans.map(function (p, i) {
+      return el('td', cls(i), [el('b', { text: p.daily_questions.toLocaleString('vi-VN') })]);
+    })));
+    table.appendChild(el('tbody', {}, [asked].concat(rows.map(function (f) {
       return el('tr', {}, [el('th', { scope: 'row', text: f })].concat(plans.map(function (p, i) {
         return el('td', cls(i), has[f][i] ? [icon('check'), el('span', { 'class': 'sr', text: 'Có' })] : [el('span', { 'class': 'sr', text: 'Không' })]);
       })));
-    }).concat(el('tr', {}, [el('td')].concat(plans.map(function (p, i) {
+    })).concat(el('tr', {}, [el('td')].concat(plans.map(function (p, i) {
       return el('td', cls(i), [el('a', { 'class': 'btn' + (i === 1 ? '' : ' alt'), href: '/dang-ky', text: 'Dùng thử', 'aria-label': 'Dùng thử trước khi chọn gói ' + p.name })]);
     }))))));
   }

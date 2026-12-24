@@ -31,6 +31,7 @@ class Principal:
     tenant_id: str
     key_id: str
     kind: str
+    plan: str
 
 
 def bearer_token(authorization: str | None) -> str:
@@ -43,13 +44,27 @@ def lookup_key(key: str) -> Principal:
     """Tìm khóa còn hiệu lực của tenant đang hoạt động; cập nhật thời điểm dùng gần nhất."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT k.id, k.tenant_id, k.kind FROM api_keys k JOIN tenants t ON t.id = k.tenant_id "
+            "SELECT k.id, k.tenant_id, k.kind, t.plan FROM api_keys k JOIN tenants t ON t.id = k.tenant_id "
             "WHERE k.key_hash = %s AND k.revoked_at IS NULL AND t.status = 'active'", (hash_key(key),),
         ).fetchone()
         if row is None:
             raise ApiError(401, "invalid_api_key", "Khóa API không hợp lệ hoặc đã bị thu hồi.")
         conn.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (row["id"],))
-    return Principal(tenant_id=str(row["tenant_id"]), key_id=str(row["id"]), kind=row["kind"])
+    return Principal(tenant_id=str(row["tenant_id"]), key_id=str(row["id"]), kind=row["kind"],
+                     plan=row["plan"])
+
+
+def session_plan(tenant_id: str, key_id: str) -> str:
+    """Gói hiện tại của tenant, đồng thời chặn token widget mở bằng khóa vừa bị thu hồi."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT t.plan FROM api_keys k JOIN tenants t ON t.id = k.tenant_id "
+            "WHERE k.id = %s AND t.id = %s AND k.revoked_at IS NULL AND t.status = 'active'",
+            (key_id, tenant_id)).fetchone()
+    if row is None:
+        raise ApiError(401, "invalid_session", "Phiên widget không còn hiệu lực: khóa đã bị thu hồi "
+                       "hoặc khách hàng đang tạm ngưng.")
+    return row["plan"]
 
 
 def authenticate(authorization: str | None = Header(default=None)) -> Principal:

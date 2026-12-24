@@ -123,7 +123,7 @@ def test_stream_hides_clarifying_part(size, text, shown):
 
 @pytest.fixture
 def ask(settings_env, conn, sample_doc):
-    key = create_key(conn, create_tenant(conn, "T", ["lao_dong"], []), "sk")
+    key = create_key(conn, create_tenant(conn, "T", ["lao_dong"], [], "api"), "sk")
     app = create_app()
 
     def call(llm, path="/v1/chat", **body):

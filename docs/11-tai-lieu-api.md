@@ -10,7 +10,7 @@ Phiên bản hiện tại: `/v1`. Tất cả phản hồi lỗi có dạng:
 
 | Khóa | Tiền tố | Dùng ở đâu | Dùng cho |
 |---|---|---|---|
-| Bí mật | `sk_live_...` | Chỉ máy chủ của bạn | `/v1/chat`, `/v1/tenant/...` |
+| Bí mật | `sk_live_...` | Chỉ máy chủ của bạn | `/v1/chat` (gói Chuyên nghiệp), `/v1/tenant/...` |
 | Công khai | `pk_live_...` | Nhúng trong trang web | Chỉ `/v1/widget/session` |
 
 Khóa gửi qua header `Authorization: Bearer <khóa>`. Khóa chỉ hiện **một lần** khi tạo; hệ thống chỉ lưu bản băm. Khóa `pk_` chỉ có tác dụng trên các domain bạn đã đăng ký (xem mục 4).
@@ -104,7 +104,7 @@ Widget tự gọi hai endpoint dưới đây (bạn chỉ cần gọi trực ti�
 2. `POST /v1/widget/chat` — header `Authorization: Bearer <token>`, body `{"question": "...", "as_of": "...", "history": [...]}`. Phản hồi giống `/v1/chat`.
 3. `POST /v1/widget/feedback` — cùng token, body `{"request_id": "...", "helpful": false, "reason": "incomplete"}`. `reason` tùy chọn: `incorrect | incomplete | unclear | other`. Chỉ đánh giá được câu trả lời của chính phiên đó (`404 answer_not_found`); gửi lại thì ghi đè.
 
-Lỗi riêng: `403 origin_not_allowed | origin_required | origin_mismatch`, `401 invalid_session` (token hết hạn: xin lại token mới).
+Lỗi riêng: `403 origin_not_allowed | origin_required | origin_mismatch`, `401 invalid_session` (token hết hạn hoặc khóa đã bị thu hồi: xin lại token mới), `429 daily_quota_reached` (hết câu hỏi trong ngày, xem mục 5).
 
 Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại chỉ nằm trong `sessionStorage` của tab đó (tối đa 20 lượt, mất khi đóng tab hoặc bấm "Cuộc trò chuyện mới"). Ba lượt gần nhất được gửi kèm câu hỏi mới để chatbot hiểu câu nối tiếp; máy chủ chuyển chúng tới nhà cung cấp mô hình và không lưu lại. Giao diện dùng Shadow DOM nên không đụng CSS của trang bạn, và mọi nội dung từ máy chủ được chèn bằng `textContent` (không chạy HTML/JS).
 
@@ -116,14 +116,14 @@ Widget lưu mã phiên ẩn danh trong `localStorage`; nội dung hội thoại 
 | Method & đường dẫn | Chức năng |
 |---|---|
 | `GET /v1/tenant` | Tổng quan: cấu hình, danh sách lĩnh vực (kèm trạng thái và đã bật chưa), domain |
-| `PUT /v1/tenant/config` | Đổi `tone` (≤200 ký tự, một dòng), `disclaimer` (≤500), `handoff` (tối đa 10 cặp khóa/giá trị) |
+| `PUT /v1/tenant/config` | Đổi `tone` (≤200 ký tự, một dòng), `disclaimer` (≤500), `handoff` (tối đa 10 cặp khóa/giá trị). Cần gói Cơ bản trở lên; gói thấp hơn chỉ giữ hoặc xóa được giá trị cũ |
 | `PUT /v1/tenant/fields` | Đặt lại danh sách lĩnh vực `{"fields": ["lao_dong", ...]}`; lĩnh vực `not_available` bị từ chối |
 | `POST /v1/tenant/origins` | Thêm domain được nhúng widget `{"origin": "https://www.congty.vn"}` (scheme + host [+ cổng], không đường dẫn) |
 | `DELETE /v1/tenant/origins?origin=...` | Gỡ domain |
 | `GET /v1/tenant/keys` | Danh sách khóa (tiền tố, loại, nhãn, lần dùng gần nhất; không có khóa đầy đủ) |
 | `POST /v1/tenant/keys` | Tạo khóa `{"kind": "pk"|"sk", "label": "..."}`; khóa đầy đủ chỉ hiện một lần |
 | `DELETE /v1/tenant/keys/{id}` | Thu hồi khóa (không thu hồi được khóa đang dùng để gọi) |
-| `GET /v1/tenant/billing` | Gói đang dùng, danh sách gói, yêu cầu đổi gói đang chờ, hóa đơn, tài khoản nhận tiền |
+| `GET /v1/tenant/billing` | Gói đang dùng, số câu đã hỏi hôm nay (`questions_today`), danh sách gói, yêu cầu đổi gói đang chờ, hóa đơn, tài khoản nhận tiền |
 | `POST /v1/tenant/billing/plan-request` | Yêu cầu đổi gói `{"plan": "widget"}`; gói chỉ đổi sau khi người vận hành xác nhận |
 | `GET /v1/tenant/usage?days=30` | Số yêu cầu theo ngày và trạng thái, độ trễ trung bình, số đánh giá `helpful` / `unhelpful`; `reasons` đếm lý do đánh giá chưa tốt theo ngày |
 
@@ -131,6 +131,16 @@ Bạn chỉ chỉnh được phong thái, câu miễn trừ, kênh chuyển ngư
 
 ## 5. Giới hạn và quyền riêng tư
 
+- **Số câu hỏi mỗi ngày theo gói**, tính chung khung chat và API, tính lại từ 0 giờ Việt Nam:
+
+  | Gói | Câu hỏi mỗi ngày (mặc định) | API từ máy chủ | Phong thái, kênh liên hệ riêng |
+  |---|---|---|---|
+  | Dùng thử (`trial`) | 50 | Không | Không |
+  | Cơ bản (`widget`) | 300 | Không | Có |
+  | Chuyên nghiệp (`api`) | 1000 | Có | Có |
+
+  Hết lượt trả `429 daily_quota_reached` kèm `Retry-After` (số giây tới 0 giờ). Tính năng ngoài gói trả `403 plan_feature_locked`. Câu gặp lỗi khi tạo câu trả lời vẫn tính một lượt.
+
 - Giới hạn mặc định: 60 yêu cầu/phút cho mỗi khóa `sk_` hoặc mỗi phiên widget, 600/phút cho cả tenant. Vượt quá trả `429` kèm `Retry-After`.
 - Nhật ký yêu cầu chỉ lưu: tenant, mã phiên, trạng thái, độ trễ, thời điểm, đánh giá của người hỏi (hữu ích hay không, mã lý do). **Không lưu nội dung câu hỏi hay câu trả lời** (xem `docs/05`).
-- Khóa `pk_` nằm trong mã nguồn trang web nên ai cũng đọc được; Origin chỉ ngăn nhúng trái phép từ trình duyệt. Lớp chống lạm dụng chính là giới hạn tốc độ; hãy thu hồi khóa nếu thấy dùng bất thường.
+- Khóa `pk_` nằm trong mã nguồn trang web nên ai cũng đọc được; Origin chỉ ngăn nhúng trái phép từ trình duyệt. Lớp chống dùng ké chính là số câu hỏi mỗi ngày theo gói; hãy thu hồi khóa nếu thấy dùng bất thường, khóa ngừng ngay.

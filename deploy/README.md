@@ -87,6 +87,12 @@ Trang chủ hiện nút chat và ô "Hỏi thử ngay" khi có `PUBLIC_DEMO_KEY`
 
 Đếm theo địa chỉ IP, nên người cùng một mạng dùng chung lượt. Reverse proxy phải gửi `X-Forwarded-For`; thiếu thì máy chủ đếm theo phiên trình duyệt, dễ lách hơn, và chỉ còn trần tổng là chắc chắn. Dùng `RATE_LIMIT_BACKEND=redis` để số đếm không mất khi khởi động lại.
 
+## Số câu hỏi mỗi ngày theo gói
+
+`PLAN_TRIAL_DAILY_LIMIT` (50), `PLAN_WIDGET_DAILY_LIMIT` (300), `PLAN_API_DAILY_LIMIT` (1000) trong `.env`, đổi xong thì khởi động lại. Số đếm nằm trong Redis (`RATE_LIMIT_BACKEND=redis`); dùng `memory` thì khởi động lại là đếm lại từ đầu.
+
+Chỉ gói `api` gọi được `/v1/chat`. Trước khi cập nhật lên bản này, chạy `list-tenants` và đổi gói cho khách đang dùng API: `python -m app.admin set-plan --tenant <id> --plan api`.
+
 ## Các cách chạy khác
 
 - **systemd:** `deploy/legal-chatbot.service` (tự khởi động lại; sửa đường dẫn và User trước).
