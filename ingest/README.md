@@ -47,7 +47,24 @@ Tải các văn bản trong danh mục từ Công báo điện tử (file Word .
 - Luật đã bị sửa đổi thì dùng **văn bản hợp nhất** do Văn phòng Quốc hội xác thực. Ngày hiệu lực lấy theo lần sửa gần nhất ghi ở phần mở đầu; chú thích và phần xác thực ở cuối bị cắt khỏi nội dung.
 - Phụ lục được để riêng ở `<tên>.phu-luc.txt`, chưa tách thành đoạn. Các Điều nguồn ghi "(được bãi bỏ)" được liệt kê riêng.
 - Ngày hiệu lực của văn bản không phải hợp nhất lấy trong chính văn bản; khác với trang nguồn thì báo.
+- Số thứ tự do Word tự đánh ("Điều 5.", "1.", "a)") không nằm trong chữ của file; bộ đọc tính lại cho cả .docx và .doc.
+- Thiếu cả loạt Điều vì nguồn bỏ nguyên Chương, Mục thì cảnh báo ghi kèm dòng "(được bãi bỏ)" của nguồn.
 - Lỗi mạng hoặc bị nguồn từ chối thì báo lỗi văn bản đó, không thử cách khác.
+
+### Danh mục toàn bộ luật
+
+`ingest/catalog/luat.json` gồm Hiến pháp, các bộ luật và luật của Quốc hội, chọn theo ngày 2026-12-25:
+
+```
+python -m ingest.official ingest/catalog/luat.json --raw data/raw/laws --out data/processed/laws
+```
+
+- `status`: `dang_ap_dung` hoặc `sap_hieu_luc`. Luật mới và bản hợp nhất đã gộp phần chưa có hiệu lực nằm riêng, có `effective_from`.
+- `replaced_from`, `replaced_by`: ngày luật này bị luật khác thay thế. `upcoming_amendments`: luật sửa đổi sẽ có hiệu lực sau.
+- `note`: chỗ chưa chắc chắn, luôn được báo "cần xem".
+- `luat-loai.json`: luật đã bị thay thế, kèm lý do. Luật chỉ sửa đổi luật khác không có mục riêng.
+
+Đến ngày một luật mới có hiệu lực thì phải chọn lại bản và chạy lại; danh mục không tự đổi.
 
 ## Nạp vào kho luật
 

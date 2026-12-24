@@ -13,6 +13,7 @@ chạy lại thì dùng file đã có, trừ khi thêm --refresh. Tuân thủ ro
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
 import html
 import json
@@ -128,11 +129,16 @@ def _typed_note_marks(node: ElementTree.Element) -> set[ElementTree.Element]:
 def _paragraph_text(node: ElementTree.Element) -> str:
     out: list[str] = []
     marks = _typed_note_marks(node)
+    capitals: set[ElementTree.Element] = set()  # chữ hoa do định dạng: tên Chương gõ "điỀu tra cơ bẢn"
+    for run in node.iter(f"{_W}r"):
+        caps = run.find(f"{_W}rPr/{_W}caps")
+        if caps is not None and caps.get(f"{_W}val", "1") not in ("0", "false", "off"):
+            capitals.update(run.iter(f"{_W}t"))
     for el in node.iter():
         if el in marks:
             continue
         if el.tag == f"{_W}t":
-            out.append(el.text or "")
+            out.append((el.text or "").upper() if el in capitals else el.text or "")
         elif el.tag == f"{_W}tab":
             out.append(" ")
         elif el.tag in (f"{_W}br", f"{_W}cr"):
@@ -142,18 +148,137 @@ def _paragraph_text(node: ElementTree.Element) -> str:
     return "".join(out)
 
 
-def _block_lines(parent: ElementTree.Element) -> list[str]:
-    """Đoạn văn và bảng theo đúng thứ tự; mỗi hàng của bảng thành một dòng, các ô cách nhau bằng " | "."""
+def _roman(n: int) -> str:
+    out = ""
+    for value, sign in zip(
+        (1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1),
+        ("M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"),
+        strict=True,
+    ):
+        out += sign * (n // value)
+        n %= value
+    return out
+
+
+def _format_number(n: int, kind: str) -> str:
+    if kind in ("lowerLetter", "upperLetter"):
+        letter = chr(ord("a") + (n - 1) % 26) * ((n - 1) // 26 + 1)
+        return letter if kind == "lowerLetter" else letter.upper()
+    if kind in ("lowerRoman", "upperRoman"):
+        return _roman(n) if kind == "upperRoman" else _roman(n).lower()
+    return "" if kind == "none" else str(n)
+
+
+class _Numbering:
+    """Số thứ tự do Word tự đánh ("1.", "a)", "Điều 5."): không nằm trong chữ của đoạn, phải tính lại."""
+
+    def __init__(self, numbering: bytes | None, styles: bytes | None):
+        self._levels: dict[str, dict[int, tuple[int, str, str]]] = {}
+        self._nums: dict[str, tuple[str, dict[int, int]]] = {}
+        self._styles: dict[str, tuple[str | None, str | None, str | None]] = {}
+        self._counts: dict[str, dict[int, int]] = {}
+        self._started: set[tuple[str, int]] = set()
+        if numbering:
+            root = ElementTree.fromstring(numbering)
+            for a in root.findall(f"{_W}abstractNum"):
+                self._levels[a.get(f"{_W}abstractNumId", "")] = self._read_levels(a)
+            for num in root.findall(f"{_W}num"):
+                number, source = num.get(f"{_W}numId", ""), self._value(num, "abstractNumId") or ""
+                restarts = {}
+                for o in num.findall(f"{_W}lvlOverride"):
+                    level = int(o.get(f"{_W}ilvl", "0"))
+                    if (start := self._value(o, "startOverride")) is not None:
+                        restarts[level] = int(start)
+                    if o.find(f"{_W}lvl") is not None:  # danh sách riêng, tách khỏi danh sách gốc
+                        own = f"{source}/{number}"
+                        self._levels[own] = {**self._levels.get(source, {}), **self._read_levels(o)}
+                        source = own
+                self._nums[number] = (source, restarts)
+        if styles:
+            for style in ElementTree.fromstring(styles).findall(f"{_W}style"):
+                ref = style.find(f"{_W}pPr/{_W}numPr")
+                self._styles[style.get(f"{_W}styleId", "")] = (
+                    self._value(style, "basedOn"),
+                    None if ref is None else self._value(ref, "numId"),
+                    None if ref is None else self._value(ref, "ilvl"),
+                )
+
+    @staticmethod
+    def _value(node: ElementTree.Element, tag: str) -> str | None:
+        child = node.find(f"{_W}{tag}")
+        return None if child is None else child.get(f"{_W}val")
+
+    def _read_levels(self, node: ElementTree.Element) -> dict[int, tuple[int, str, str]]:
+        return {
+            int(x.get(f"{_W}ilvl", "0")): (
+                int(self._value(x, "start") or 0),
+                self._value(x, "numFmt") or "decimal",
+                self._value(x, "lvlText") or "",
+            )
+            for x in node.findall(f"{_W}lvl")
+        }
+
+    def _reference(self, paragraph: ElementTree.Element) -> tuple[str | None, int]:
+        number = level = None
+        ref = paragraph.find(f"{_W}pPr/{_W}numPr")
+        if ref is not None:
+            number, level = self._value(ref, "numId"), self._value(ref, "ilvl")
+        style, seen = paragraph.find(f"{_W}pPr/{_W}pStyle"), 0
+        name = None if style is None else style.get(f"{_W}val")
+        while number is None and name in self._styles and seen < 20:
+            name, number, style_level = self._styles[name]
+            level, seen = level or style_level, seen + 1
+        return number, int(level or 0)
+
+    def label(self, paragraph: ElementTree.Element) -> str:
+        return self.advance(*self._reference(paragraph))
+
+    def advance(self, number: str | None, level: int) -> str:
+        source, restarts = self._nums.get(number or "", ("", {}))
+        levels = self._levels.get(source, {})
+        if level not in levels:
+            return ""
+        counts = self._counts.setdefault(source, {})
+        if level in restarts and (number, level) not in self._started:
+            counts[level] = restarts[level]
+        else:
+            counts[level] = counts[level] + 1 if level in counts else levels[level][0]
+        self._started.add((number or "", level))
+        for deeper in [x for x in counts if x > level]:
+            del counts[deeper]
+        start, kind, text = levels[level]
+        if kind == "bullet":
+            return "-"
+
+        def part(m: re.Match[str]) -> str:
+            at = int(m[1]) - 1
+            first, form, _ = levels.get(at, (1, "decimal", ""))
+            return _format_number(counts.get(at, first), form)
+
+        return re.sub(r"%(\d)", part, text).strip()
+
+
+def _block_lines(
+    parent: ElementTree.Element, numbering: _Numbering | None = None, in_cell: bool = False
+) -> list[str]:
+    """Đoạn văn và bảng theo đúng thứ tự; mỗi hàng của bảng thành một dòng, các ô cách nhau bằng " | ".
+
+    Ô chỉ có số tự động (cột STT) vẫn ghi số; đoạn trống ngoài bảng thì không.
+    """
     lines: list[str] = []
     for el in parent:
         if el.tag == f"{_W}p":
-            lines.append(_paragraph_text(el))
+            text, label = _paragraph_text(el), numbering.label(el) if numbering else ""
+            lines.append(f"{label} {text}" if label and (in_cell or text.strip()) else text)
         elif el.tag == f"{_W}tbl":
             for row in el.iter(f"{_W}tr"):
-                cells = [" ".join(" ".join(_block_lines(c)).split()) for c in row.findall(f"{_W}tc")]
+                cells = [
+                    " ".join(" ".join(_block_lines(c, numbering, True)).split())
+                    for c in row.findall(f"{_W}tc")
+                ]
                 lines.append(" | ".join(c for c in cells if c))
         elif el.tag in (f"{_W}sdt", f"{_W}sdtContent"):
-            lines.extend(_block_lines(el))
+            lines.extend(_block_lines(el, numbering, in_cell))
     return lines
 
 
@@ -164,6 +289,8 @@ def read_docx(path: Path) -> tuple[str, str]:
             if sum(i.file_size for i in z.infolist()) > MAX_UNZIPPED:
                 raise FetchError("File Word quá lớn sau khi giải nén.")
             body = ElementTree.fromstring(z.read("word/document.xml")).find(f"{_W}body")
+            extra = {n: z.read(n) for n in ("word/numbering.xml", "word/styles.xml") if n in z.namelist()}
+            numbering = _Numbering(extra.get("word/numbering.xml"), extra.get("word/styles.xml"))
             notes = [
                 _paragraph_text(p)
                 for name in ("word/footnotes.xml", "word/endnotes.xml")
@@ -174,7 +301,7 @@ def read_docx(path: Path) -> tuple[str, str]:
         raise FetchError(f"File Word không đọc được: {path.name}") from exc
     if body is None:
         raise FetchError(f"File Word trống: {path.name}")
-    return "\n".join(_block_lines(body)), "\n".join(n for n in notes if n.strip())
+    return "\n".join(_block_lines(body, numbering)), "\n".join(n for n in notes if n.strip())
 
 
 def _ole_streams(data: bytes) -> dict[str, bytes]:
@@ -213,7 +340,7 @@ def _ole_streams(data: bytes) -> dict[str, bytes]:
     root = next(chain(s, fat, sector, len(fat)) for _, k, s, _ in entries if k == 5)
     out = {}
     for name, kind, start, length in entries:
-        if kind != 2:
+        if kind != 2 or name not in ("WordDocument", "0Table", "1Table"):  # bỏ ảnh nhúng, có khi hàng chục MB
             continue
         if length < cutoff:
             body = chain(start, mini_fat, lambda n: root[n * mini_size : (n + 1) * mini_size], len(mini_fat))
@@ -221,6 +348,134 @@ def _ole_streams(data: bytes) -> dict[str, bytes]:
             body = chain(start, fat, sector, len(fat))
         out[name] = body[:length]
     return out
+
+
+def _sprms(data: bytes) -> dict[int, bytes]:
+    """Các thuộc tính định dạng của một đoạn trong file .doc: mã -> giá trị."""
+    out, pos = {}, 0
+    while pos + 2 <= len(data):
+        op = struct.unpack_from("<H", data, pos)[0]
+        pos += 2
+        if op >> 13 == 6:
+            size = 1 + (struct.unpack_from("<H", data, pos)[0] if op == 0xD608 else data[pos])
+        else:
+            size = (1, 1, 2, 4, 2, 2, 0, 3)[op >> 13]
+        out[op] = data[pos : pos + size]
+        pos += size
+    return out
+
+
+class _DocLists:
+    """Số thứ tự tự động trong file .doc, theo đặc tả MS-DOC (PlfLst, PlfLfo, PlcBtePapx, STSH)."""
+
+    _KINDS = {0: "decimal", 1: "upperRoman", 2: "lowerRoman", 3: "upperLetter", 4: "lowerLetter",
+              23: "bullet", 255: "none"}  # fmt: skip
+
+    def __init__(self, word: bytes, table: bytes):
+        self._numbering = _Numbering(None, None)
+        self._paragraphs: list[tuple[int, int, int, bytes]] = []
+        self._style_refs: dict[int, tuple[int, dict[int, bytes]]] = {}
+
+        def part(index: int) -> tuple[int, int]:
+            return struct.unpack_from("<II", word, 0x9A + 8 * index)
+
+        lists, lists_size = part(73)
+        overrides, overrides_size = part(74)
+        self.used = bool(lists_size and overrides_size)
+        if not self.used:
+            return
+        ids = self._read_lists(table, lists, lists_size)
+        self._read_overrides(table, overrides, ids)
+        self._read_styles(table[part(1)[0] : sum(part(1))])
+        at, size = part(13)
+        count = (size - 4) // 8
+        for page in struct.unpack_from(f"<{count}I", table, at + 4 * (count + 1)):
+            self._read_page(word[(page & 0x3FFFFF) * 512 :][:512])
+        self._paragraphs.sort(key=lambda x: x[0])
+        self._starts = [x[0] for x in self._paragraphs]
+
+    def _read_level(self, table: bytes, at: int) -> tuple[tuple[int, str, str], int]:
+        start, kind = struct.unpack_from("<iB", table, at)
+        at_text = at + 28 + table[at + 24] + table[at + 25]
+        length = struct.unpack_from("<H", table, at_text)[0]
+        end = at_text + 2 + 2 * length
+        raw = table[at_text + 2 : end].decode("utf-16-le", "replace")
+        text = "".join(f"%{ord(c) + 1}" if ord(c) < 9 else c for c in raw)
+        return (start, self._KINDS.get(kind, "decimal"), text), end
+
+    def _read_lists(self, table: bytes, at: int, size: int) -> list[int]:
+        ids, count = [], struct.unpack_from("<H", table, at)[0]
+        level_at = at + size
+        for i in range(count):
+            entry = at + 2 + 28 * i
+            ids.append(struct.unpack_from("<i", table, entry)[0])
+            levels = {}
+            for n in range(1 if table[entry + 26] & 1 else 9):
+                levels[n], level_at = self._read_level(table, level_at)
+            self._numbering._levels[str(ids[-1])] = levels
+        return ids
+
+    def _read_overrides(self, table: bytes, at: int, ids: list[int]) -> None:
+        count = struct.unpack_from("<I", table, at)[0]
+        data = at + 4 + 16 * count
+        for i in range(count):
+            entry = at + 4 + 16 * i
+            source, restarts = str(struct.unpack_from("<i", table, entry)[0]), {}
+            data += 4
+            for _ in range(table[entry + 12]):
+                start, flags = struct.unpack_from("<iI", table, data)
+                data, level = data + 8, flags & 0xF
+                if flags & 0x20:
+                    own = f"{source}/{i + 1}"
+                    levels = self._numbering._levels
+                    levels.setdefault(own, dict(levels.get(source, {})))
+                    levels[own][level], data = self._read_level(table, data)
+                    source = own
+                elif flags & 0x10:
+                    restarts[level] = start
+            self._numbering._nums[str(i + 1)] = (source, restarts)
+
+    def _read_styles(self, data: bytes) -> None:
+        header, count, base_size = struct.unpack_from("<3H", data, 0)
+        pos = 2 + header
+        for n in range(count):
+            size = struct.unpack_from("<H", data, pos)[0]
+            style, pos = data[pos + 2 : pos + 2 + size], pos + 2 + size
+            if not size or struct.unpack_from("<H", style, 2)[0] & 0xF != 1:
+                continue
+            at = base_size + 2 + 2 * (struct.unpack_from("<H", style, base_size)[0] + 1)
+            at += at % 2
+            length = struct.unpack_from("<H", style, at)[0]
+            parent = struct.unpack_from("<H", style, 2)[0] >> 4
+            self._style_refs[n] = (parent, _sprms(style[at + 4 : at + 2 + length]))
+
+    def _read_page(self, page: bytes) -> None:
+        count = page[511]
+        bounds = struct.unpack_from(f"<{count + 1}I", page, 0)
+        for i in range(count):
+            at, style, props = 2 * page[4 * (count + 1) + 13 * i], 0, b""
+            if at:
+                size = 2 * page[at] - 1 if page[at] else 2 * page[at + 1]
+                at += 1 if page[at] else 2
+                style, props = struct.unpack_from("<H", page, at)[0], page[at + 2 : at + size]
+            self._paragraphs.append((bounds[i], bounds[i + 1], style, props))
+
+    def label(self, position: int) -> str:
+        """Số thứ tự của đoạn có dấu kết thúc nằm ở vị trí này trong file."""
+        i = bisect.bisect_right(self._starts, position) - 1
+        if i < 0 or position >= self._paragraphs[i][1]:
+            return ""
+        _, _, style, raw = self._paragraphs[i]
+        props, seen = _sprms(raw), 0
+        if 0x2417 in props:  # dấu hết hàng của bảng
+            return ""
+        number, level = props.get(0x460B), props.get(0x260A)
+        while number is None and style in self._style_refs and seen < 20:
+            style, props = self._style_refs[style]
+            number, level, seen = props.get(0x460B), level or props.get(0x260A), seen + 1
+        if number is None:
+            return ""
+        return self._numbering.advance(str(struct.unpack("<H", number)[0]), level[0] if level else 0)
 
 
 def read_doc(path: Path) -> str:
@@ -240,22 +495,45 @@ def read_doc(path: Path) -> str:
             pos += 3 + struct.unpack_from("<H", clx, pos + 1)[0]
         count = (struct.unpack_from("<I", clx, pos + 1)[0] - 4) // 12
         cps = struct.unpack_from(f"<{count + 1}I", clx, pos + 5)
-        chars = []
+        chars, places, lists = [], [], _DocLists(word, table)
         for i in range(count):
             n = cps[i + 1] - cps[i]
             fc = struct.unpack_from("<I", clx, pos + 5 + 4 * (count + 1) + 8 * i + 2)[0]
             if fc & 0x40000000:
-                start = (fc & 0x3FFFFFFF) // 2
-                chars.append(word[start : start + n].decode("cp1252", "replace"))
+                fc, width = (fc & 0x3FFFFFFF) // 2, 1
+                chars.append(word[fc : fc + n].decode("cp1252", "replace"))
             else:
+                width = 2
                 chars.append(word[fc : fc + 2 * n].decode("utf-16-le", "replace"))
+            places.append((cps[i], fc, width))
+        text = "".join(chars)[:main_length]
+        if lists.used:
+            text = _add_doc_numbers(text, places, lists)
     except (KeyError, IndexError, StopIteration, ValueError, struct.error) as exc:
         raise FetchError(f"File Word đời cũ không đọc được: {path.name}") from exc
-    text = "".join(chars)[:main_length]
     text = re.sub(r"\x13[^\x13\x14\x15]*(?:\x14|(?=\x15))", "", text)  # mã trường, giữ kết quả hiển thị
     text = re.sub(r"\x07\x07", "\n", text).replace("\x07", " | ")  # hết hàng, hết ô của bảng
     text = re.sub(r"[\r\x0b\x0c]", "\n", text).replace("\x1e", "-")
     return re.sub(r"[\x00-\x08\x0e-\x1f]", "", text)
+
+
+def _add_doc_numbers(text: str, places: list[tuple[int, int, int]], lists: _DocLists) -> str:
+    out, begin = [], 0
+    starts = [x[0] for x in places]
+    for m in re.finditer(r"[\r\x07]", text):
+        first, fc, width = places[bisect.bisect_right(starts, m.start()) - 1]
+        label, content = lists.label(fc + (m.start() - first) * width), text[begin : m.end()]
+        shown = label and (m[0] == "\x07" or content.strip("\r "))
+        out.append(f"{label} {content}" if shown else content)
+        begin = m.end()
+    return "".join(out) + text[begin:]
+
+
+def read_word(path: Path) -> str:
+    """Nội dung chính của file Word; nhận loại theo nội dung vì nguồn có lúc đặt sai đuôi file."""
+    with path.open("rb") as fh:
+        is_docx = fh.read(2) == b"PK"
+    return read_docx(path)[0] if is_docx else read_doc(path)
 
 
 class _Blocks(HTMLParser):
@@ -364,10 +642,16 @@ _TAIL = re.compile(
     r"|(?:Bộ luật|Luật|Hiến pháp) này (?:đã )?được Quốc hội .{0,160}thông qua)"
 )
 _NOTE_MARK = re.compile(r"\[\d{1,3}\]")
+_LAW_NUMBER = r"(?P<number>\d{1,4} ?/\d{4}/[A-ZĐ0-9\-]+|\d{1,3}-LCT/HĐNN\d)\b"
+# Chịu được lỗi gõ của nguồn: "kể tử ngày", "ngày ngày", thiếu "ngày", "tháng 01 tháng 2027".
 _EFFECT = re.compile(
-    r"^(?:\d+\.\s*)?(?P<name>.{3,200}?) số (?P<number>\d{1,4}/\d{4}/[A-ZĐ0-9\-]+).{0,200}?"
-    r"có hiệu lực(?: thi hành)?(?:(?: kể)? từ)? ngày (?P<d>\d{1,2}) tháng (?P<m>\d{1,2}) năm (?P<y>\d{4})"
+    rf"^(?:\d+\.\s*)?(?P<name>.{{3,200}}?) số {_LAW_NUMBER}.{{0,1500}}?"
+    r"có hiệu lực(?: thi hành)?(?: kể)?(?: t[ừử])?"
+    r"(?:(?: ngày)* (?P<d>\d{1,2}) tháng (?P<m>\d{1,2}) (?:năm|tháng) (?P<y>\d{4})"
+    r"| năm ngân sách (?P<fy>\d{4}))"
 )
+# Luật gốc mà nguồn không ghi ngày hiệu lực (luật cũ, Hiến pháp).
+_BASE = re.compile(rf"^(?P<name>(?:Bộ luật|Luật|Hiến pháp) .{{1,200}}?)(?: số {_LAW_NUMBER}| được Quốc hội)")
 
 
 _APPENDIX = re.compile(r"^PHỤ LỤC(?:\s+(?:SỐ\s+)?(?:[IVX]+|\d+))?\s*[.:]?$", re.IGNORECASE)
@@ -377,13 +661,17 @@ _OWN_EFFECT = re.compile(
 )
 
 
+# Đầu số sau thường ghi "(Tiếp theo ...)", có bản gõ nhầm "(Xem tiếp ...)" như ở cuối số trước.
+_CONTINUED = ("(Tiếp theo Công báo", "(Xem tiếp Công báo")
+
+
 def join_issues(parts: list[str]) -> str:
     """Nối văn bản đăng qua nhiều số Công báo, bỏ dòng "(Xem tiếp ...)" và phần đầu trang lặp lại."""
     out: list[str] = []
-    for part in parts:
+    for number, part in enumerate(parts):
         lines = normalize_text(part)
-        start = next((i + 1 for i, x in enumerate(lines[:10]) if x.startswith("(Tiếp theo Công báo")), 0)
-        out += [x for x in lines[start:] if not x.startswith("(Xem tiếp Công báo")]
+        start = next((i + 1 for i, x in enumerate(lines[:10]) if number and x.startswith(_CONTINUED)), 0)
+        out += [x for x in lines[start:] if not x.startswith(_CONTINUED)]
     return "\n".join(out)
 
 
@@ -429,30 +717,78 @@ def amendment_history(text: str) -> list[dict]:
     for line in normalize_text(text):
         if RE_ARTICLE.match(line):
             break
-        m = _EFFECT.match(_NOTE_MARK.sub("", line))
-        if m:
-            out.append(
-                {
-                    "name": m["name"],
-                    "doc_number": m["number"],
-                    "effective_from": date(int(m["y"]), int(m["m"]), int(m["d"])).isoformat(),
-                }
-            )
+        plain = _NOTE_MARK.sub("", line)
+        if m := _EFFECT.match(plain):
+            day = date(int(m["y"] or m["fy"]), int(m["m"] or 1), int(m["d"] or 1)).isoformat()
+        elif not out and "sửa đổi, bổ sung bởi" in plain and (m := _BASE.match(plain)):
+            day = ""
+        else:
+            continue
+        number = (m["number"] or "").replace(" ", "")
+        out.append({"name": m["name"], "doc_number": number, "effective_from": day})
+    return out
+
+
+def unread_history(text: str) -> list[str]:
+    """Dòng lịch sử sửa đổi không đọc được: bỏ sót thì ngày hiệu lực và độ mới của bản hợp nhất sẽ sai."""
+    out: list[str] = []
+    started = False
+    for line in normalize_text(text):
+        if RE_ARTICLE.match(line) or line.startswith("Căn cứ"):
+            break
+        plain = _NOTE_MARK.sub("", line)
+        opening = "sửa đổi, bổ sung bởi" in plain
+        if (opening or (started and re.search(r" số \d", plain))) and not _EFFECT.match(plain):
+            out.append(plain[:80])
+        started = started or opening
     return out
 
 
 # ---------------------------------------------------------------- Kiểm tra
 
 
+# Số đứng trước ngoặc là số chú thích gõ tay: "Điều 28.43(được bãi bỏ)".
+_REPEALED = re.compile(r"Điều \w+\.\s*\d*\s*\(được bãi bỏ\)", re.IGNORECASE)
+_REPEALED_GROUP = re.compile(r"(?:Phần|Chương|Mục|Tiểu mục)\b.{0,20}\(được bãi bỏ\)", re.IGNORECASE)
+_BARE_ARTICLE = re.compile(r"Điều \d{1,3}[a-zđ]?")
+
+
+def close_bare_articles(text: str) -> str:
+    """Thêm dấu chấm cho văn bản ghi "Điều 5" thành dòng riêng, không tên Điều (Hiến pháp, luật cũ)."""
+    lines = normalize_text(text)
+    if any(RE_ARTICLE.match(x) for x in lines) or sum(bool(_BARE_ARTICLE.fullmatch(x)) for x in lines) < 3:
+        return text
+    return "\n".join(f"{x}." if _BARE_ARTICLE.fullmatch(x) else x for x in lines)
+
+
+def explain_gaps(issues: list[str], body: str) -> list[str]:
+    """Ghi kèm "Chương ... (được bãi bỏ)" của nguồn vào cảnh báo thiếu số Điều; cảnh báo vẫn giữ."""
+    out, lines = [], normalize_text(body)
+    starts = {m[1] + m[2]: i for i, x in enumerate(lines) if (m := RE_ARTICLE.match(x))}
+    for issue in issues:
+        if m := re.fullmatch(r"Thiếu số Điều: .*\(giữa Điều (\w+) và Điều (\w+)\)\.", issue):
+            between = lines[starts.get(m[1], 0) : starts.get(m[2], 0)]
+            if groups := [x for x in between if _REPEALED_GROUP.fullmatch(x)]:
+                issue += f" Nguồn ghi ở đoạn này: {'; '.join(groups)}."
+        out.append(issue)
+    return out
+
+
 def inspect(text: str, *, today: date | None = None) -> dict:
     """Tách một văn bản và trả về các đoạn kèm số liệu, mục cần người xem."""
     today = today or date.today()
-    body, tail = split_tail(text)
+    body, tail = split_tail(close_bare_articles(text))
     body, appendix = split_appendix(body)
+    if not appendix:  # bản gốc đặt phụ lục sau chữ ký
+        rest = tail.split("\n")
+        start = next((i for i, x in enumerate(rest) if _APPENDIX.match(x)), len(rest))
+        end = next((i for i in range(start, len(rest)) if rest[i].startswith("[1]")), len(rest))
+        appendix = "\n".join(rest[start:end])
     history = amendment_history(body)
+    unread = unread_history(body)
     body = _NOTE_MARK.sub("", body)
     result = split_text(body)
-    issues = list(result.warnings)
+    issues = explain_gaps(result.warnings, body)
     if appendix:
         lines = len(appendix.splitlines())
         issues.append(f"Có phụ lục ({lines} dòng) để ở file riêng, chưa tách thành đoạn.")
@@ -462,7 +798,7 @@ def inspect(text: str, *, today: date | None = None) -> dict:
         articles[c.article] = articles.get(c.article, "") + "\n" + c.text
     if result.chunks and result.chunks[0].article != "1":
         issues.append(f"Bắt đầu từ Điều {result.chunks[0].article}, không phải Điều 1.")
-    repealed = [n for n, x in articles.items() if re.fullmatch(r"Điều \w+\. \(được bãi bỏ\)", x.strip())]
+    repealed = [n for n, x in articles.items() if _REPEALED.fullmatch(x.strip())]
     for number, content in articles.items():
         if number in repealed:
             continue
@@ -473,6 +809,7 @@ def inspect(text: str, *, today: date | None = None) -> dict:
     last = max((int(n) for n in articles if n.isdigit()), default=0)
     if any((m := RE_ARTICLE.match(x)) and m.group(1) == str(last + 1) for x in tail.split("\n")):
         issues.append(f"Phần cuối bị cắt vẫn còn Điều {last + 1}.")
+    issues += [f"Không đọc được dòng lịch sử sửa đổi: {x}" for x in unread]
     for item in history:
         if item["effective_from"] > today.isoformat():
             issues.append(f"Đã gộp phần sửa đổi chưa có hiệu lực ({item['doc_number']}).")
@@ -520,7 +857,7 @@ def process(entry: dict, fetcher: Fetcher, raw: Path, processed: Path, refresh: 
         for i, (file_url, kind) in enumerate(info["files"], start=1):
             path = raw / (f"{key}.{kind}" if len(info["files"]) == 1 else f"{key}.{i}.{kind}")
             sources.append(_cached(path, lambda u=file_url: fetcher.get(u), refresh))
-            parts.append(read_docx(path)[0] if kind == "docx" else read_doc(path))
+            parts.append(read_word(path))
         source, text = b"".join(sources), join_issues(parts)
         number, effective = own_details(text)
         meta = {"source_title": info["title"], "doc_number": number,
@@ -543,6 +880,8 @@ def process(entry: dict, fetcher: Fetcher, raw: Path, processed: Path, refresh: 
         report["issues"].append(f"Chưa có hiệu lực (từ {meta['effective_from']}).")
     if not meta["effective_from"]:
         report["issues"].append("Không đọc được ngày hiệu lực.")
+    if entry.get("note"):
+        report["issues"].append(f"Ghi chú trong danh mục: {entry['note']}")
     chunks = report.pop("chunks")
     processed.mkdir(parents=True, exist_ok=True)
     with (processed / f"{key}.jsonl").open("w", encoding="utf-8", newline="\n") as fh:

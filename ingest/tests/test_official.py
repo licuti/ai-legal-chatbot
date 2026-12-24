@@ -9,6 +9,7 @@ from ingest import official
 from ingest.official import (
     Fetcher,
     FetchError,
+    _DocLists,
     amendment_history,
     check_url,
     html_to_text,
@@ -20,6 +21,7 @@ from ingest.official import (
     read_doc,
     read_docx,
     read_vbpl,
+    read_word,
 )
 
 CONSOLIDATED = """LUẬT
@@ -102,6 +104,102 @@ def test_read_docx_tables_and_notes(tmp_path):
     assert read_docx(path) == ("Điều 1. A\nNăm | 60\nHết", "Ghi chú")
 
 
+def test_read_docx_applies_all_caps_formatting(tmp_path):
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    path = tmp_path / "a.docx"
+    runs = "".join(
+        f"<w:r><w:rPr>{caps}</w:rPr><w:t>{t}</w:t></w:r>"
+        for caps, t in [("<w:caps/>", "điỀu tra "), ('<w:caps w:val="0"/>', "cơ bản")]
+    )
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p>{runs}</w:p></w:body></w:document>")
+    assert read_docx(path)[0] == "ĐIỀU TRA cơ bản"
+
+
+def test_read_docx_computes_numbers_that_word_adds(tmp_path):
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+    def p(text, num="", level=0, style=""):
+        ref = f'<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr>' if num else ""
+        style = f'<w:pStyle w:val="{style}"/>' if style else ""
+        return f"<w:p><w:pPr>{style}{ref}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    def lvl(i, kind, text):
+        return f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/><w:lvlText w:val="{text}"/></w:lvl>'
+
+    path = tmp_path / "a.docx"
+    body = [
+        p("Tên", style="Dieu"), p("một", "2"), p("ý", "2", 1), p("ý", "2", 1), p("hai", "2"), p("ý", "2", 1),
+        p("Khác", style="DieuCon"), p("lại từ đầu", "3"), p("tiếp", "3"), p("không số", "0", style="Dieu"),
+        p("", "3"), f"<w:tbl><w:tr><w:tc>{p('', '3')}</w:tc><w:tc>{p('Ngành')}</w:tc></w:tr></w:tbl>",
+    ]  # fmt: skip
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {ns}><w:body>{''.join(body)}</w:body></w:document>")
+        z.writestr(
+            "word/numbering.xml",
+            f'<w:numbering {ns}><w:abstractNum w:abstractNumId="0">{lvl(0, "decimal", "Điều %1.")}</w:abstractNum>'
+            f'<w:abstractNum w:abstractNumId="1">{lvl(0, "decimal", "%1.")}{lvl(1, "lowerLetter", "%2)")}</w:abstractNum>'
+            '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+            '<w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>'
+            "</w:lvlOverride></w:num></w:numbering>",
+        )
+        z.writestr(
+            "word/styles.xml",
+            f'<w:styles {ns}><w:style w:styleId="Dieu"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>'
+            '<w:style w:styleId="DieuCon"><w:basedOn w:val="Dieu"/></w:style></w:styles>',
+        )
+    assert read_docx(path)[0].split("\n") == [
+        "Điều 1. Tên", "1. một", "a) ý", "b) ý", "2. hai", "a) ý",
+        "Điều 2. Khác", "1. lại từ đầu", "2. tiếp", "không số", "", "4. | Ngành",
+    ]  # fmt: skip
+
+
+def test_doc_lists_number_paragraphs():
+    """Bảng danh sách .doc tối giản: hai mức ("%1." và "%2)"), đoạn thứ ba lấy số từ kiểu đoạn."""
+
+    def level(kind, text):
+        raw = text.encode("utf-16-le")
+        return struct.pack("<iB23x", 1, kind) + struct.pack("<H", len(text)) + raw
+
+    levels = level(0, "\x00.") + level(4, "\x01)") + level(0, "") * 7
+    plf_lst = struct.pack("<H", 1) + struct.pack("<i22xBx", 77, 0)
+    plf_lfo = struct.pack("<I", 1) + struct.pack("<i8xB3x", 77, 0) + b"\xff" * 4
+    numbered = struct.pack("<HH", 0x460B, 1)
+    style = struct.pack("<HHHHH", 0, 1 | 0xFFF << 4, 1, 0, 0) + struct.pack("<HH", 0, 0)
+    style += struct.pack("<HH", 2 + len(numbered), 0) + numbered
+    stsh = struct.pack("<HHH", 4, 1, 10) + struct.pack("<H", len(style)) + style
+    table, places = b"", {}
+    for index, data in ((73, plf_lst), (0, levels), (74, plf_lfo), (1, stsh), (13, struct.pack("<3I", 0, 999, 2))):
+        places[index] = (len(table), len(data))
+        table += data
+    word = bytearray(1536)
+    for index in (73, 74, 1, 13):
+        struct.pack_into("<II", word, 0x9A + 8 * index, *places[index])
+    page = bytearray(512)
+    page[511] = 4
+    struct.pack_into("<5I", page, 0, 0, 10, 20, 30, 40)
+    second = numbered + struct.pack("<HB", 0x260A, 1)
+    off = struct.pack("<HH", 0x460B, 0)
+    for i, (at, props) in enumerate([(200, numbered), (240, second), (280, b""), (320, off)]):
+        page[20 + 13 * i] = at // 2
+        size = 2 + len(props)
+        head = bytes([(size + 1) // 2]) if size % 2 else bytes([0, size // 2])
+        page[at : at + len(head) + size] = head + struct.pack("<H", 0) + props
+    word[1024:] = page
+    lists = _DocLists(bytes(word), table)
+    assert [lists.label(x) for x in (9, 19, 29, 39, 50)] == ["1.", "a)", "2.", "", ""]
+
+
+def test_read_word_goes_by_content_not_extension(tmp_path):
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    path = tmp_path / "a.doc"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p><w:r><w:t>Chữ</w:t></w:r></w:p></w:body></w:document>")
+    assert read_word(path) == "Chữ"
+    path.write_bytes(_doc("Điều 1. GHI CHÚ"))
+    assert read_word(path) == "Điều 1. "
+
+
 def test_read_docx_drops_typed_note_number_but_keeps_square_metre(tmp_path):
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     sup = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>{}</w:r>'
@@ -144,6 +242,7 @@ def test_join_issues_drops_repeated_headers():
     first = "Điều 1. A\nMột.\n(Xem tiếp Công báo số 3 + 4)"
     second = "VĂN BẢN KHÁC\nhợp nhất Luật A\n(Tiếp theo Công báo số 1 + 2)\nHai.\nĐiều 2. B"
     assert join_issues([first, second]) == "Điều 1. A\nMột.\nHai.\nĐiều 2. B"
+    assert join_issues([first, second.replace("Tiếp theo", "Xem tiếp")]) == "Điều 1. A\nMột.\nHai.\nĐiều 2. B"
 
 
 def test_appendix_is_not_part_of_last_article():
@@ -167,6 +266,65 @@ def test_own_number_and_effective_date():
 def test_history_accepts_effect_without_tu():
     text = "Luật A số 52/2014/QH13 ngày 19 tháng 6 năm 2014 của Quốc hội, có hiệu lực ngày 01 tháng 01 năm 2015, được sửa đổi"
     assert amendment_history(text)[0]["effective_from"] == "2015-01-01"
+
+
+def test_history_keeps_amending_law_with_long_title():
+    others = ", ".join(f"Luật Tên dài số {n}/2020/QH14" for n in range(1, 15))
+    line = f"4. Luật số 90/2025/QH15 ngày 25 tháng 6 năm 2025 của Quốc hội sửa đổi {others}, có hiệu lực kể từ ngày 01 tháng 7 năm 2025;"
+    assert [(h["doc_number"], h["effective_from"]) for h in amendment_history(line)] == [("90/2025/QH15", "2025-07-01")]
+
+
+def test_repealed_chapter_is_named_in_the_gap_warning():
+    r = inspect(
+        "Chương I\nTÊN\nĐiều 1. A\nNội dung.\nChương II (được bãi bỏ)\nChương III\nTÊN\nĐiều 4. (Được bãi bỏ)\n"
+        "Điều 5.43(được bãi bỏ)\nĐiều 6. B\nNội dung.\nĐiều 8. C\nNội dung."
+    )
+    assert r["repealed"] == ["4", "5"]
+    assert r["issues"] == [
+        "Thiếu số Điều: 2, 3 (giữa Điều 1 và Điều 4). Nguồn ghi ở đoạn này: Chương II (được bãi bỏ).",
+        "Thiếu số Điều: 7 (giữa Điều 6 và Điều 8).",
+    ]
+
+
+def test_appendix_after_signature_is_kept():
+    r = inspect("Điều 1. A\nNội dung.\nCHỦ TỊCH QUỐC HỘI\nTên\nPhụ lục I\nCÁC CHẤT CẤM\n1 | X\n[1] Chú thích")
+    assert r["appendix"] == "Phụ lục I\nCÁC CHẤT CẤM\n1 | X"
+    assert r["issues"] == ["Có phụ lục (3 dòng) để ở file riêng, chưa tách thành đoạn."]
+
+
+def test_articles_written_as_bare_lines():
+    r = inspect("Chương I\nTÊN\nĐiều 1\n1. Một.\n2. Hai.\nĐiều 2\nBa theo Điều 1\nĐiều 3\nBốn.")
+    assert (r["articles"], r["issues"]) == (3, [])
+    assert r["chunks"][1]["text"].split("\n")[1:] == ["Ba theo Điều 1"]
+
+
+def test_history_keeps_base_law_without_effective_date():
+    text = (
+        "Luật A số 21-LCT/HĐNN8 ngày 30 tháng 6 năm 1989 của Quốc hội được sửa đổi, bổ sung bởi:\n"
+        "Luật B số 113/2025/QH15 của Quốc hội, có hiệu lực kể từ ngày 01 tháng 7 năm 2026."
+    )
+    assert [(h["doc_number"], h["effective_from"]) for h in amendment_history(text)] == [
+        ("21-LCT/HĐNN8", ""),
+        ("113/2025/QH15", "2026-07-01"),
+    ]
+
+
+def test_history_reads_source_typos_and_reports_unread_lines():
+    text = (
+        "Luật A số 53 /2024/QH15 của Quốc hội, có hiệu lực kể từ ngày ngày 01 tháng 02 năm 2025, được sửa đổi, bổ sung bởi:\n"
+        "1. Luật B số 89/2025/QH15 của Quốc hội, có hiệu lực kể từ năm ngân sách 2026;\n"
+        "2. Luật E số 42/2013/QH13 của Quốc hội, có hiệu lực kể tử ngày 01 tháng 7 năm 2014;\n"
+        "2. Luật C số 90/2025/QH15 của Quốc hội.\n"
+        "Căn cứ Luật D số 1/2020/QH14;\nĐiều 1. A\nNội dung."
+    )
+    assert [(h["doc_number"], h["effective_from"]) for h in amendment_history(text)] == [
+        ("53/2024/QH15", "2025-02-01"),
+        ("89/2025/QH15", "2026-01-01"),
+        ("42/2013/QH13", "2014-07-01"),
+    ]
+    assert inspect(text)["issues"] == [
+        "Không đọc được dòng lịch sử sửa đổi: 2. Luật C số 90/2025/QH15 của Quốc hội."
+    ]
 
 
 def _doc(text: str, *, flags: int = 0) -> bytes:
