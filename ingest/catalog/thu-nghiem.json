@@ -1,0 +1,17 @@
+[
+ {"key": "bo-luat-dan-su", "name": "Bộ luật Dân sự", "doc_number": "91/2015/QH13", "url": "https://vbpl.vn/van-ban/chi-tiet/bo-luat-dan-su-so-91-2015-qh13--95942", "fields": ["dan_su"]},
+ {"key": "hon-nhan-gia-dinh", "name": "Luật Hôn nhân và gia đình", "doc_number": "52/2014/QH13", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-121-vbhn-vpqh-46059.htm", "fields": ["hon_nhan_gia_dinh"]},
+ {"key": "bo-luat-lao-dong", "name": "Bộ luật Lao động", "doc_number": "45/2019/QH14", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-18-vbhn-vpqh-468971.htm", "fields": ["lao_dong"]},
+ {"key": "bao-hiem-xa-hoi", "name": "Luật Bảo hiểm xã hội", "doc_number": "41/2024/QH15", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-19-vbhn-vpqh-468972.htm", "fields": ["bao_hiem_xa_hoi"]},
+ {"key": "viec-lam", "name": "Luật Việc làm", "doc_number": "74/2025/QH15", "url": "https://congbao.chinhphu.vn/van-ban/luat-so-74-2025-qh15-45562.htm", "fields": ["lao_dong", "bao_hiem_xa_hoi"]},
+ {"key": "dat-dai", "name": "Luật Đất đai", "doc_number": "31/2024/QH15", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-44-vbhn-vpqh-469129.htm", "fields": ["dat_dai"]},
+ {"key": "nha-o", "name": "Luật Nhà ở", "doc_number": "27/2023/QH15", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-79-vbhn-vpqh-469209.htm", "fields": ["dat_dai"]},
+ {"key": "doanh-nghiep", "name": "Luật Doanh nghiệp", "doc_number": "59/2020/QH14", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-67-vbhn-vpqh-45865.htm", "fields": ["doanh_nghiep"]},
+ {"key": "dau-tu", "name": "Luật Đầu tư", "doc_number": "143/2025/QH15", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-142-2026-vbhn-lq-vpqh-470555.htm", "fields": ["doanh_nghiep"]},
+ {"key": "thue-thu-nhap-ca-nhan", "name": "Luật Thuế thu nhập cá nhân", "doc_number": "109/2025/QH15", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-112-vbhn-vpqh-469595.htm", "fields": ["thue_tncn"]},
+ {"key": "bo-luat-hinh-su", "name": "Bộ luật Hình sự", "doc_number": "100/2015/QH13", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-135-vbhn-vpqh-46165.htm", "fields": ["hinh_su"]},
+ {"key": "bo-luat-hinh-su-2026", "name": "Bộ luật Hình sự (mới)", "doc_number": "36/2026/QH16", "url": "https://congbao.chinhphu.vn/van-ban/luat-so-36-2026-qh16-472086.htm", "fields": ["hinh_su"]},
+ {"key": "to-tung-dan-su", "name": "Bộ luật Tố tụng dân sự", "doc_number": "92/2015/QH13", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-21-vbhn-vpqh-468974.htm", "fields": ["to_tung"]},
+ {"key": "to-tung-hinh-su", "name": "Bộ luật Tố tụng hình sự", "doc_number": "101/2015/QH13", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-172-2026-vbhn-lq-vpqh-470669.htm", "fields": ["to_tung", "hinh_su"]},
+ {"key": "xu-ly-vi-pham-hanh-chinh", "name": "Luật Xử lý vi phạm hành chính", "doc_number": "15/2012/QH13", "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-171-2026-vbhn-lq-vpqh-470668.htm", "fields": ["hanh_chinh"]}
+]

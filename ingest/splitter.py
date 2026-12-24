@@ -20,6 +20,7 @@ _FLAGS = re.IGNORECASE
 RE_PART = re.compile(r"^phần\s+thứ\s+(\S+)\s*[.:\-–]?\s*(.*)$", _FLAGS)
 # Số La Mã của Chương chịu được lỗi OCR: H đọc thay cho II, Ị/l/1 thay cho I (xem _parse_roman).
 RE_CHAPTER = re.compile(r"^chương\s+([ivxcdmhịl1]+|\d+)\b\s*[.:\-–]?\s*(.*)$", _FLAGS)
+RE_SUBSECTION = re.compile(r"^tiểu\s+mục\s+(\d+|[ivxlc]+)\b\s*[.:\-–]?\s*(.*)$", _FLAGS)
 RE_SECTION = re.compile(r"^mục\s+(\d+|[ivxlc]+)\b\s*[.:\-–]?\s*(.*)$", _FLAGS)
 # Điều phải có dấu chấm hoặc hai chấm sau số, để không nhầm với câu dẫn chiếu
 # như "Điều 5 của Luật này ..." nằm đầu dòng do ngắt dòng của PDF.
@@ -83,7 +84,9 @@ class SplitResult:
 def normalize_text(raw: str) -> list[str]:
     """Chuẩn hóa Unicode (NFC), khoảng trắng, bỏ dòng chỉ là số trang. Trả về danh sách dòng."""
     text = unicodedata.normalize("NFC", raw)
-    text = text.replace("\u00a0", " ").replace("\ufeff", "").replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\u00a0", " ").replace("\ufeff", "")
+    text = text.replace("Ð", "Đ").replace("ð", "đ")  # chữ eth (U+00D0, U+00F0) gõ thay cho Đ, nhìn giống hệt
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines: list[str] = []
     for line in text.split("\n"):
         line = re.sub(r"[ \t]+", " ", line).strip()
@@ -129,8 +132,10 @@ def _to_roman(n: int) -> str:
 
 def _resolve_chapter(token: str, prev: int, result: SplitResult) -> tuple[str, int]:
     """Trả về (chuỗi số hiệu Chương, giá trị). Dùng thứ tự để sửa lỗi OCR kiểu XI↔XII, VII↔VI."""
-    value = _parse_roman(token)
     expected = prev + 1
+    if token.upper() == _to_roman(expected):  # đúng thứ tự, kể cả XL trở lên (L không phải lỗi OCR)
+        return token.upper(), expected
+    value = _parse_roman(token)
     if value is None:
         result.warnings.append(f"Không đọc được số Chương '{token}'; tạm gán Chương {_to_roman(expected)}.")
         return _to_roman(expected), expected
@@ -153,17 +158,25 @@ def _clean_title(title: str) -> str:
     return cleaned if sum(ch.isalpha() for ch in cleaned) >= 4 else ""
 
 
-def _title_from_next_line(lines: list[str], i: int) -> tuple[str, int]:
-    """Tiêu đề Chương/Mục thường nằm ở dòng kế tiếp, viết hoa. Trả về (tiêu đề, số dòng đã dùng)."""
-    if i + 1 >= len(lines):
-        return "", 0
-    nxt = lines[i + 1]
-    if _is_structural(nxt) or RE_CLAUSE.match(nxt) or RE_POINT.match(nxt):
-        return "", 0
-    candidate = _clean_title(nxt)
-    if candidate and candidate.upper() == candidate:
-        return candidate, 1
-    return "", 0
+def _heading_title(inline: str, lines: list[str], i: int) -> tuple[str, int]:
+    """Tiêu đề Phần/Chương/Mục: phần cùng dòng và các dòng viết hoa liền sau (thường ngắt thành 2-3 dòng).
+
+    Trả về (tiêu đề, số dòng đã dùng). Không lấy hết thì dòng còn lại sẽ dính vào Điều liền trước.
+    """
+    title = _clean_title(inline)
+    used = 0
+    if title and title.upper() != title:
+        return title, 0
+    for nxt in lines[i + 1 :]:
+        if _is_structural(nxt) or RE_CLAUSE.match(nxt) or RE_POINT.match(nxt) or nxt.upper() != nxt:
+            break
+        # Dòng đầu phải ra chữ; dòng nối tiếp có thể rất ngắn ("VÀ").
+        candidate = _clean_title(nxt) or (nxt if title and any(ch.isalpha() for ch in nxt) else "")
+        if not candidate:
+            break
+        title = f"{title} {candidate}".strip()
+        used += 1
+    return title, used
 
 
 def _is_structural(line: str) -> bool:
@@ -172,16 +185,18 @@ def _is_structural(line: str) -> bool:
         RE_PART.match(head)
         or RE_CHAPTER.match(head)
         or RE_SECTION.match(head)
+        or RE_SUBSECTION.match(head)
         or RE_ARTICLE.match(head)
     )
 
 
 def _merge_wrapped(lines: list[str]) -> list[str]:
-    """Nối các dòng bị ngắt giữa câu; giữ nguyên dòng mở đầu Khoản (1.) hoặc Điểm (a))."""
+    """Nối các dòng bị ngắt giữa câu; giữ nguyên dòng mở đầu Khoản, Điểm và hàng của bảng (" | ")."""
     merged: list[str] = []
     for line in lines:
         starts_item = bool(RE_CLAUSE.match(line) or RE_POINT.match(line))
-        if merged and not starts_item:
+        in_table = " | " in line or (bool(merged) and " | " in merged[-1])
+        if merged and not starts_item and not in_table:
             merged[-1] = f"{merged[-1]} {line}"
         else:
             merged.append(line)
@@ -211,8 +226,10 @@ def split_text(raw: str, max_chars: int = DEFAULT_MAX_CHARS) -> SplitResult:
 
     part: str | None = None
     chapter_no = 0
+    new_part = False
     chapter: str | None = None
     section: str | None = None
+    subsection: str | None = None
 
     articles: list[dict] = []
     current: dict | None = None
@@ -224,34 +241,43 @@ def split_text(raw: str, max_chars: int = DEFAULT_MAX_CHARS) -> SplitResult:
 
         m = RE_PART.match(line)
         if m:
-            part = f"Phần thứ {m.group(1)}"
-            chapter = section = None
-            i += 1
+            title, used = _heading_title(m.group(2), lines, i)
+            part = f"Phần thứ {m.group(1)}" + (f" - {title}" if title else "")
+            chapter = section = subsection = None
+            new_part = True
+            i += 1 + used
             continue
 
         m = RE_CHAPTER.match(line)
         if m:
-            title = _clean_title(m.group(2))
-            if not title:
-                title, used = _title_from_next_line(lines, i)
-                i += used
+            title, used = _heading_title(m.group(2), lines, i)
+            i += used
+            if new_part and m.group(1).upper() == "I":  # có luật đánh số Chương lại từ đầu ở mỗi Phần
+                chapter_no = 0
+            new_part = False
             if m.group(1).isdigit() and m.group(1) != "1" * len(m.group(1)):
                 chap_str, chapter_no = m.group(1), int(m.group(1))
             else:
                 chap_str, chapter_no = _resolve_chapter(m.group(1), chapter_no, result)
             chapter = f"Chương {chap_str}" + (f" - {title}" if title else "")
-            section = None
+            section = subsection = None
             i += 1
             continue
 
         m = RE_SECTION.match(line)
         if m:
-            title = _clean_title(m.group(2))
-            if not title:
-                title, used = _title_from_next_line(lines, i)
-                i += used
+            title, used = _heading_title(m.group(2), lines, i)
+            i += used
             section = f"Mục {m.group(1).upper()}" + (f" - {title}" if title else "")
+            subsection = None
             i += 1
+            continue
+
+        m = RE_SUBSECTION.match(line)
+        if m:
+            title, used = _heading_title(m.group(2), lines, i)
+            subsection = f"Tiểu mục {m.group(1).upper()}" + (f" - {title}" if title else "")
+            i += 1 + used
             continue
 
         m = RE_ARTICLE.match(line)
@@ -261,7 +287,7 @@ def split_text(raw: str, max_chars: int = DEFAULT_MAX_CHARS) -> SplitResult:
             if number != digits + m.group(2):
                 result.warnings.append(f"Điều {digits}{m.group(2)} đọc là Điều {number} (lỗi OCR, đã sửa).")
             current = {
-                "path": [p for p in (part, chapter, section) if p],
+                "path": [p for p in (part, chapter, section, subsection) if p],
                 "number": number,
                 "title": m.group(3).strip(),
                 "body": [],

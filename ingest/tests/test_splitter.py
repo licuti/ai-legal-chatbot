@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from ingest.loaders import load_text
-from ingest.splitter import normalize_text, split_text, validate_articles
+from ingest.splitter import _to_roman, normalize_text, split_text, validate_articles
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_law.txt"
 
@@ -184,3 +184,36 @@ def test_chapter_gap_is_kept_but_warned():
 def test_comma_followed_by_lowercase_vietnamese_is_reference():
     raw = "Điều 106. A\nx\nthực hiện theo\nĐiều 107, điểm a khoản 2 Điều 112 của Luật này\nĐiều 107. B\nx\n"
     assert [c.article for c in split_text(raw).chunks] == ["106", "107"]
+
+
+def test_heading_over_several_lines_stays_out_of_previous_article():
+    r = split_text(
+        "Phần thứ nhất\nQUY ĐỊNH CHUNG\nChương I\nMỞ ĐẦU\nĐiều 1. A\nMột.\n"
+        "Phần thứ hai\nXỬ PHẠT\nChương I\nHÌNH THỨC XỬ PHẠT\nVÀ\nKHẮC PHỤC HẬU QUẢ\nĐiều 2. B\nHai."
+    )
+    assert [c.text for c in r.chunks] == ["Điều 1. A\nMột.", "Điều 2. B\nHai."]
+    assert r.chunks[1].path == ["Phần thứ hai - XỬ PHẠT", "Chương I - HÌNH THỨC XỬ PHẠT VÀ KHẮC PHỤC HẬU QUẢ"]
+    assert r.warnings == []
+
+
+def test_chapter_forty_is_not_an_ocr_error():
+    text = "\n".join(f"Chương {_to_roman(n)}\nTIÊU ĐỀ\nĐiều {n}. A\nNội dung." for n in range(1, 43))
+    r = split_text(text)
+    assert r.warnings == []
+    assert r.chunks[-1].path == ["Chương XLII - TIÊU ĐỀ"]
+
+
+def test_subsection_and_eth_letter():
+    r = split_text(
+        "Mục 1\nQUYỀN KHÁC\nĐiều 1. A\nMột.\nTiểu mục 1\nCHIẾM HỮU\n\u00d0iều 2. B\nHai.\nMục 2\nBỀ MẶT\nĐiều 3. C\nBa."
+    )
+    assert [c.text for c in r.chunks] == ["Điều 1. A\nMột.", "Điều 2. B\nHai.", "Điều 3. C\nBa."]
+    assert r.chunks[1].path == ["Mục 1 - QUYỀN KHÁC", "Tiểu mục 1 - CHIẾM HỮU"]
+    assert r.chunks[2].path == ["Mục 2 - BỀ MẶT"]
+
+
+def test_table_rows_stay_on_their_own_lines():
+    text = "Điều 9. Biểu thuế\nBiểu thuế như sau:\nBậc | Thuế suất\n1 | 5\n2 | 10\nPhần còn lại\ntheo quy định."
+    assert split_text(text).chunks[0].text == (
+        "Điều 9. Biểu thuế\nBiểu thuế như sau:\nBậc | Thuế suất\n1 | 5\n2 | 10\nPhần còn lại theo quy định."
+    )

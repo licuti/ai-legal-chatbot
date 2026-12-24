@@ -36,6 +36,19 @@ In ra số Điều, số đoạn và cảnh báo (ví dụ "Thiếu số Điều
 
 Xem thiết kế ở `docs/02-du-lieu-phap-luat.md`.
 
+## Tải từ nguồn chính thức
+
+```
+python -m ingest.official ingest/catalog/thu-nghiem.json
+```
+
+Tải các văn bản trong danh mục từ Công báo điện tử (file Word .docx hoặc .doc, kể cả bản đăng qua nhiều số) và vbpl.vn, tách theo Điều, rồi in chỗ cần xem. File gốc ở `data/raw/official`, các đoạn và `bao-cao.json` ở `data/processed/official`. Lệnh này không ghi vào cơ sở dữ liệu.
+
+- Luật đã bị sửa đổi thì dùng **văn bản hợp nhất** do Văn phòng Quốc hội xác thực. Ngày hiệu lực lấy theo lần sửa gần nhất ghi ở phần mở đầu; chú thích và phần xác thực ở cuối bị cắt khỏi nội dung.
+- Phụ lục được để riêng ở `<tên>.phu-luc.txt`, chưa tách thành đoạn. Các Điều nguồn ghi "(được bãi bỏ)" được liệt kê riêng.
+- Ngày hiệu lực của văn bản không phải hợp nhất lấy trong chính văn bản; khác với trang nguồn thì báo.
+- Lỗi mạng hoặc bị nguồn từ chối thì báo lỗi văn bản đó, không thử cách khác.
+
 ## Nạp vào kho luật
 
 Cách thường dùng: trang `/admin`, mục Văn bản luật (tải lên, rà soát, duyệt; xem `docs/adr/0012-tai-len-va-ra-soat-van-ban.md`). Các lệnh dưới đây dùng khi cần nạp nhiều phiên bản hoặc làm trên máy chủ.

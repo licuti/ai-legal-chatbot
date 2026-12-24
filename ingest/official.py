@@ -1,0 +1,597 @@
+"""Tải văn bản luật từ nguồn chính thức, tách theo Điều và tự kiểm tra.
+
+    python -m ingest.official ingest/catalog/thu-nghiem.json
+
+Nguồn:
+- congbao.chinhphu.vn (Công báo điện tử): file Word của văn bản gốc và văn bản hợp nhất.
+- vbpl.vn (CSDL quốc gia về pháp luật): toàn văn nằm trong trang /van-ban/chi-tiet/.
+
+Chỉ ghi file vào data/ (không đụng cơ sở dữ liệu). File gốc giữ nguyên trong data/raw/official để đối chiếu;
+chạy lại thì dùng file đã có, trừ khi thêm --refresh. Tuân thủ robots.txt và nghỉ giữa các lượt tải.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import re
+import struct
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+import zipfile
+from datetime import UTC, date, datetime
+from html.parser import HTMLParser
+from pathlib import Path
+from xml.etree import ElementTree
+
+from ingest.splitter import RE_ARTICLE, normalize_text, split_text
+
+USER_AGENT = "ai-legal-chatbot-ingest/1.0"
+HOSTS = {"congbao.chinhphu.vn", "vbpl.vn"}
+FILE_HOST = re.compile(r"^[a-z0-9]+\.cdnchinhphu\.vn$")  # nơi Công báo để file Word
+DELAY_SECONDS = 2.0
+MAX_BYTES = 40 * 1024 * 1024
+MAX_UNZIPPED = 200 * 1024 * 1024
+
+
+class FetchError(Exception):
+    """Không tải hoặc không đọc được văn bản từ nguồn."""
+
+
+# ---------------------------------------------------------------- Tải về
+
+
+def check_url(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not (host in HOSTS or FILE_HOST.match(host)):
+        raise FetchError(f"Không phải nguồn chính thức: {url}")
+    return url
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, check_url(newurl))
+
+
+class Fetcher:
+    """Tải tuần tự, có nghỉ giữa các lượt. Gặp từ chối thì dừng, không tìm cách vượt qua."""
+
+    def __init__(self, delay: float = DELAY_SECONDS) -> None:
+        self.delay = delay
+        self._last = 0.0
+        self._robots: dict[str, urllib.robotparser.RobotFileParser] = {}
+        self._opener = urllib.request.build_opener(_SafeRedirect())
+
+    def _open(self, url: str) -> bytes:
+        time.sleep(max(0.0, self._last + self.delay - time.monotonic()))
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with self._opener.open(request, timeout=60) as response:
+                data = response.read(MAX_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            raise FetchError(f"Máy chủ trả về lỗi {exc.code}: {url[:120]}") from exc
+        except OSError as exc:
+            raise FetchError(f"Không kết nối được ({exc}): {url[:120]}") from exc
+        finally:
+            self._last = time.monotonic()
+        if len(data) > MAX_BYTES:
+            raise FetchError(f"File quá lớn: {url[:120]}")
+        return data
+
+    def _allowed(self, url: str) -> bool:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        if host not in HOSTS:  # link tải do chính trang Công báo đưa ra cho người đọc
+            return True
+        if host not in self._robots:
+            rules = urllib.robotparser.RobotFileParser()
+            rules.parse(self._open(f"https://{host}/robots.txt").decode("utf-8-sig", "replace").splitlines())
+            # Quy tắc dài nhất thắng (RFC 9309); Python trước đây lấy quy tắc khớp đầu tiên trong file.
+            for entry in [*rules.entries, *([rules.default_entry] if rules.default_entry else [])]:
+                entry.rulelines.sort(key=lambda r: (len(r.path), r.allowance), reverse=True)
+            self._robots[host] = rules
+        return self._robots[host].can_fetch(USER_AGENT, url)
+
+    def get(self, url: str) -> bytes:
+        check_url(url)
+        if not self._allowed(url):
+            raise FetchError(f"robots.txt không cho phép: {url}")
+        return self._open(url)
+
+
+# ---------------------------------------------------------------- Đọc nội dung
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _typed_note_marks(node: ElementTree.Element) -> set[ElementTree.Element]:
+    """Số chú thích gõ tay, đứng ngay trước dấu chú thích của Word. Chỉ số trên khác (m²) thì giữ."""
+    runs = list(node.iter(f"{_W}r"))
+    marks: set[ElementTree.Element] = set()
+    for run, following in zip(runs, runs[1:], strict=False):
+        align = run.find(f"{_W}rPr/{_W}vertAlign")
+        if align is None or align.get(f"{_W}val") != "superscript":
+            continue
+        if following.find(f"{_W}footnoteReference") is not None:
+            texts = list(run.iter(f"{_W}t"))
+            if "".join(t.text or "" for t in texts).strip().isdigit():
+                marks.update(texts)
+    return marks
+
+
+def _paragraph_text(node: ElementTree.Element) -> str:
+    out: list[str] = []
+    marks = _typed_note_marks(node)
+    for el in node.iter():
+        if el in marks:
+            continue
+        if el.tag == f"{_W}t":
+            out.append(el.text or "")
+        elif el.tag == f"{_W}tab":
+            out.append(" ")
+        elif el.tag in (f"{_W}br", f"{_W}cr"):
+            out.append("\n")
+        elif el.tag == f"{_W}noBreakHyphen":
+            out.append("-")
+    return "".join(out)
+
+
+def _block_lines(parent: ElementTree.Element) -> list[str]:
+    """Đoạn văn và bảng theo đúng thứ tự; mỗi hàng của bảng thành một dòng, các ô cách nhau bằng " | "."""
+    lines: list[str] = []
+    for el in parent:
+        if el.tag == f"{_W}p":
+            lines.append(_paragraph_text(el))
+        elif el.tag == f"{_W}tbl":
+            for row in el.iter(f"{_W}tr"):
+                cells = [" ".join(" ".join(_block_lines(c)).split()) for c in row.findall(f"{_W}tc")]
+                lines.append(" | ".join(c for c in cells if c))
+        elif el.tag in (f"{_W}sdt", f"{_W}sdtContent"):
+            lines.extend(_block_lines(el))
+    return lines
+
+
+def read_docx(path: Path) -> tuple[str, str]:
+    """Trả về (nội dung chính, chú thích cuối trang)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            if sum(i.file_size for i in z.infolist()) > MAX_UNZIPPED:
+                raise FetchError("File Word quá lớn sau khi giải nén.")
+            body = ElementTree.fromstring(z.read("word/document.xml")).find(f"{_W}body")
+            notes = [
+                _paragraph_text(p)
+                for name in ("word/footnotes.xml", "word/endnotes.xml")
+                if name in z.namelist()
+                for p in ElementTree.fromstring(z.read(name)).iter(f"{_W}p")
+            ]
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as exc:
+        raise FetchError(f"File Word không đọc được: {path.name}") from exc
+    if body is None:
+        raise FetchError(f"File Word trống: {path.name}")
+    return "\n".join(_block_lines(body)), "\n".join(n for n in notes if n.strip())
+
+
+def _ole_streams(data: bytes) -> dict[str, bytes]:
+    """Các luồng dữ liệu trong file OLE (vỏ của file Word đời cũ .doc)."""
+    size, mini_size = 1 << struct.unpack_from("<H", data, 30)[0], 1 << struct.unpack_from("<H", data, 32)[0]
+    dir_start, _, cutoff, mini_start, _, difat, _ = struct.unpack_from("<7I", data, 48)
+    per = size // 4
+
+    def sector(n: int) -> bytes:
+        return data[(n + 1) * size : (n + 2) * size]
+
+    def chain(start: int, table: list[int], read, limit: int) -> bytes:
+        out, seen = [], 0
+        while start < 0xFFFFFFFA:
+            if start >= len(table) or seen > limit:
+                raise ValueError("chuỗi khối hỏng")
+            out.append(read(start))
+            start, seen = table[start], seen + 1
+        return b"".join(out)
+
+    fat_sectors, seen = list(struct.unpack_from("<109I", data, 76)), 0
+    while difat < 0xFFFFFFFA and seen < 1000:
+        block = struct.unpack(f"<{per}I", sector(difat))
+        fat_sectors += block[:-1]
+        difat, seen = block[-1], seen + 1
+    fat = [x for n in fat_sectors if n < 0xFFFFFFFA for x in struct.unpack(f"<{per}I", sector(n))]
+    directory = chain(dir_start, fat, sector, len(fat))
+    raw_mini = chain(mini_start, fat, sector, len(fat))
+    mini_fat = list(struct.unpack(f"<{len(raw_mini) // 4}I", raw_mini))
+    entries = []
+    for at in range(0, len(directory), 128):
+        n, kind = struct.unpack_from("<HB", directory, at + 64)
+        start, length = struct.unpack_from("<II", directory, at + 116)
+        if kind:
+            entries.append((directory[at : at + max(n - 2, 0)].decode("utf-16-le"), kind, start, length))
+    root = next(chain(s, fat, sector, len(fat)) for _, k, s, _ in entries if k == 5)
+    out = {}
+    for name, kind, start, length in entries:
+        if kind != 2:
+            continue
+        if length < cutoff:
+            body = chain(start, mini_fat, lambda n: root[n * mini_size : (n + 1) * mini_size], len(mini_fat))
+        else:
+            body = chain(start, fat, sector, len(fat))
+        out[name] = body[:length]
+    return out
+
+
+def read_doc(path: Path) -> str:
+    """Nội dung chính của file Word đời cũ (.doc); chú thích cuối trang nằm riêng nên không lẫn vào."""
+    try:
+        streams = _ole_streams(path.read_bytes())
+        word = streams["WordDocument"]
+        magic, flags = struct.unpack_from("<H8xH", word, 0)
+        if magic != 0xA5EC or flags & 0x0100:
+            raise FetchError(f"File Word đời cũ không đọc được (sai loại hoặc có mật khẩu): {path.name}")
+        table = streams["1Table" if flags & 0x0200 else "0Table"]
+        main_length = struct.unpack_from("<I", word, 0x4C)[0]
+        at, length = struct.unpack_from("<II", word, 0x1A2)
+        clx = table[at : at + length]
+        pos = 0
+        while clx[pos] == 1:
+            pos += 3 + struct.unpack_from("<H", clx, pos + 1)[0]
+        count = (struct.unpack_from("<I", clx, pos + 1)[0] - 4) // 12
+        cps = struct.unpack_from(f"<{count + 1}I", clx, pos + 5)
+        chars = []
+        for i in range(count):
+            n = cps[i + 1] - cps[i]
+            fc = struct.unpack_from("<I", clx, pos + 5 + 4 * (count + 1) + 8 * i + 2)[0]
+            if fc & 0x40000000:
+                start = (fc & 0x3FFFFFFF) // 2
+                chars.append(word[start : start + n].decode("cp1252", "replace"))
+            else:
+                chars.append(word[fc : fc + 2 * n].decode("utf-16-le", "replace"))
+    except (KeyError, IndexError, StopIteration, ValueError, struct.error) as exc:
+        raise FetchError(f"File Word đời cũ không đọc được: {path.name}") from exc
+    text = "".join(chars)[:main_length]
+    text = re.sub(r"\x13[^\x13\x14\x15]*(?:\x14|(?=\x15))", "", text)  # mã trường, giữ kết quả hiển thị
+    text = re.sub(r"\x07\x07", "\n", text).replace("\x07", " | ")  # hết hàng, hết ô của bảng
+    text = re.sub(r"[\r\x0b\x0c]", "\n", text).replace("\x1e", "-")
+    return re.sub(r"[\x00-\x08\x0e-\x1f]", "", text)
+
+
+class _Blocks(HTMLParser):
+    _BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[str] = [""]
+        self._cells: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag == "tr" and self._cells is None:
+            self._cells = []
+        elif tag in ("td", "th") and self._cells is not None:
+            self._cells.append("")
+        elif tag in self._BLOCK:
+            self._break()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "tr" and self._cells is not None:
+            cells = [" ".join(c.split()) for c in self._cells]
+            self._cells = None
+            self.lines += [" | ".join(c for c in cells if c), ""]
+        elif tag in self._BLOCK:
+            self._break()
+
+    def _break(self) -> None:
+        if self._cells:
+            self._cells[-1] += " "
+        elif self._cells is None:
+            self.lines.append("")
+
+    def handle_data(self, data: str) -> None:
+        if self._cells:
+            self._cells[-1] += data
+        elif self._cells is None:
+            # Xuống dòng trong mã HTML chỉ là khoảng trắng, không phải ngắt đoạn.
+            self.lines[-1] += re.sub(r"\s+", " ", data)
+
+
+def html_to_text(source: str) -> str:
+    parser = _Blocks()
+    parser.feed(source)
+    return "\n".join(line.strip() for line in parser.lines if line.strip())
+
+
+def read_vbpl(page: str) -> tuple[dict, str]:
+    """Lấy thông tin văn bản và toàn văn từ mã trang vbpl.vn (dữ liệu trang gắn sẵn trong thẻ script)."""
+    stream = ""
+    for raw in re.findall(r"<script[^>]*>self\.__next_f\.push\((.*?)\)</script>", page, re.S):
+        try:
+            item = json.loads(raw)
+        except ValueError:
+            continue
+        if len(item) > 1 and isinstance(item[1], str):
+            stream += item[1]
+    at = stream.find('"initialDoc":')
+    if at < 0:
+        raise FetchError("Trang vbpl.vn không có dữ liệu văn bản (có thể trang đã đổi cách trình bày).")
+    doc, _ = json.JSONDecoder().raw_decode(stream, at + len('"initialDoc":'))
+    content = (doc.get("documentContent") or {}).get("content") or ""
+    if re.fullmatch(r"\$[0-9a-f]+", content):
+        # "$26" trỏ tới khối `26:T<độ dài hex, tính theo byte>,<nội dung>`.
+        data = stream.encode("utf-8")
+        m = re.search(rb"(?<![0-9a-f])" + content[1:].encode() + rb":T([0-9a-f]+),", data)
+        if not m:
+            raise FetchError("Trang vbpl.vn thiếu phần nội dung.")
+        content = data[m.end() : m.end() + int(m.group(1), 16)].decode("utf-8", "replace")
+    if not content:
+        raise FetchError("Văn bản trên vbpl.vn chưa có nội dung chữ.")
+    return doc, html_to_text(content)
+
+
+def read_congbao(page: str) -> dict:
+    """Tên, ngày ban hành, ngày hiệu lực và link file Word trên một trang văn bản của Công báo.
+
+    Văn bản dài được đăng qua nhiều số Công báo, mỗi số một file; các file nối theo thứ tự trên trang.
+    """
+    links: dict[str, str] = {}
+    for href, name in re.findall(r'<a\s[^>]*href="([^"]+)"[^>]*\stitle="([^"]+\.docx?)"', page):
+        links.setdefault(html.unescape(href), html.unescape(name))
+    if not links:
+        raise FetchError("Trang Công báo không có file Word.")
+    if len({n.rsplit("_", 1)[-1] for n in links.values()}) > 1:
+        raise FetchError("Trang Công báo có nhiều file Word khác nhau, cần chọn tay.")
+    heading = re.search(r'<h1[^>]*class="title"[^>]*>(.*?)</h1>', page, re.S)
+    issued = re.search(r"Ban hành:\s*(\d{2}/\d{2}/\d{4})", page)
+    effective = re.search(r"Hiệu lực:\s*(?:</?span>\s*)*(\d{2}/\d{2}/\d{4})", page)
+    return {
+        "title": " ".join(html_to_text(heading.group(1)).split()) if heading else "",
+        "issued": _dmy(issued.group(1)) if issued else None,
+        "effective": _dmy(effective.group(1)) if effective else None,
+        "files": [(href, name.rsplit(".", 1)[-1]) for href, name in links.items()],
+    }
+
+
+def _dmy(text: str) -> str:
+    d, m, y = text.split("/")
+    return date(int(y), int(m), int(d)).isoformat()
+
+
+# ---------------------------------------------------------------- Tách phần luật khỏi phần chú thích
+
+_TAIL = re.compile(
+    r"^(?:VĂN PHÒNG QUỐC HỘI|XÁC THỰC VĂN BẢN|CHỦ TỊCH QUỐC HỘI|CHỦ NHIỆM|Nơi nhận|[_\-–—*]{5,}|\[1\]"
+    r"|(?:Bộ luật|Luật|Hiến pháp) này (?:đã )?được Quốc hội .{0,160}thông qua)"
+)
+_NOTE_MARK = re.compile(r"\[\d{1,3}\]")
+_EFFECT = re.compile(
+    r"^(?:\d+\.\s*)?(?P<name>.{3,200}?) số (?P<number>\d{1,4}/\d{4}/[A-ZĐ0-9\-]+).{0,200}?"
+    r"có hiệu lực(?: thi hành)?(?:(?: kể)? từ)? ngày (?P<d>\d{1,2}) tháng (?P<m>\d{1,2}) năm (?P<y>\d{4})"
+)
+
+
+_APPENDIX = re.compile(r"^PHỤ LỤC(?:\s+(?:SỐ\s+)?(?:[IVX]+|\d+))?\s*[.:]?$", re.IGNORECASE)
+_OWN_EFFECT = re.compile(
+    r"^(?:1\. )?(?:Bộ luật|Luật) này có hiệu lực(?: thi hành)?(?: kể)? từ "
+    r"ngày (\d{1,2}) tháng (\d{1,2}) năm (\d{4})"
+)
+
+
+def join_issues(parts: list[str]) -> str:
+    """Nối văn bản đăng qua nhiều số Công báo, bỏ dòng "(Xem tiếp ...)" và phần đầu trang lặp lại."""
+    out: list[str] = []
+    for part in parts:
+        lines = normalize_text(part)
+        start = next((i + 1 for i, x in enumerate(lines[:10]) if x.startswith("(Tiếp theo Công báo")), 0)
+        out += [x for x in lines[start:] if not x.startswith("(Xem tiếp Công báo")]
+    return "\n".join(out)
+
+
+def split_appendix(text: str) -> tuple[str, str]:
+    """Tách phụ lục đứng sau Điều cuối cùng, để không bị coi là nội dung của Điều đó."""
+    lines = normalize_text(text)
+    last = max((i for i, x in enumerate(lines) if RE_ARTICLE.match(x)), default=len(lines))
+    for i in range(last, len(lines)):
+        if _APPENDIX.match(lines[i]):
+            return "\n".join(lines[:i]), "\n".join(lines[i:])
+    return "\n".join(lines), ""
+
+
+def own_details(text: str) -> tuple[str, str | None]:
+    """Số hiệu ở đầu và ngày hiệu lực trong điều khoản thi hành, của văn bản không phải hợp nhất."""
+    lines = normalize_text(text)
+    number, effective = "", None
+    for line in lines[:10]:
+        if m := re.search(r"Luật số:\s*(\d{1,4}/\d{4}/QH\d+)", line):
+            number = m[1]
+            break
+    for line in lines:
+        if m := _OWN_EFFECT.match(line):
+            effective = date(int(m[3]), int(m[2]), int(m[1])).isoformat()
+    return number, effective
+
+
+def split_tail(text: str) -> tuple[str, str]:
+    """Cắt chữ ký, xác thực và chú thích ở cuối, để không lẫn vào Điều cuối cùng."""
+    lines = normalize_text(text)
+    seen_article = False
+    for i, line in enumerate(lines):
+        if RE_ARTICLE.match(line):
+            seen_article = True
+        elif seen_article and _TAIL.match(line):
+            return "\n".join(lines[:i]), "\n".join(lines[i:])
+    return "\n".join(lines), ""
+
+
+def amendment_history(text: str) -> list[dict]:
+    """Luật gốc và các luật sửa đổi, ghi ở phần mở đầu của văn bản hợp nhất."""
+    out: list[dict] = []
+    for line in normalize_text(text):
+        if RE_ARTICLE.match(line):
+            break
+        m = _EFFECT.match(_NOTE_MARK.sub("", line))
+        if m:
+            out.append(
+                {
+                    "name": m["name"],
+                    "doc_number": m["number"],
+                    "effective_from": date(int(m["y"]), int(m["m"]), int(m["d"])).isoformat(),
+                }
+            )
+    return out
+
+
+# ---------------------------------------------------------------- Kiểm tra
+
+
+def inspect(text: str, *, today: date | None = None) -> dict:
+    """Tách một văn bản và trả về các đoạn kèm số liệu, mục cần người xem."""
+    today = today or date.today()
+    body, tail = split_tail(text)
+    body, appendix = split_appendix(body)
+    history = amendment_history(body)
+    body = _NOTE_MARK.sub("", body)
+    result = split_text(body)
+    issues = list(result.warnings)
+    if appendix:
+        lines = len(appendix.splitlines())
+        issues.append(f"Có phụ lục ({lines} dòng) để ở file riêng, chưa tách thành đoạn.")
+
+    articles: dict[str, str] = {}
+    for c in result.chunks:
+        articles[c.article] = articles.get(c.article, "") + "\n" + c.text
+    if result.chunks and result.chunks[0].article != "1":
+        issues.append(f"Bắt đầu từ Điều {result.chunks[0].article}, không phải Điều 1.")
+    repealed = [n for n, x in articles.items() if re.fullmatch(r"Điều \w+\. \(được bãi bỏ\)", x.strip())]
+    for number, content in articles.items():
+        if number in repealed:
+            continue
+        heading, _, rest = content.strip().partition("\n")
+        if not rest.strip() and len(heading) < 60:
+            issues.append(f"Điều {number} chỉ có tiêu đề.")
+    # Cắt nhầm giữa chừng thì Điều kế tiếp sẽ nằm ở phần bị cắt.
+    last = max((int(n) for n in articles if n.isdigit()), default=0)
+    if any((m := RE_ARTICLE.match(x)) and m.group(1) == str(last + 1) for x in tail.split("\n")):
+        issues.append(f"Phần cuối bị cắt vẫn còn Điều {last + 1}.")
+    for item in history:
+        if item["effective_from"] > today.isoformat():
+            issues.append(f"Đã gộp phần sửa đổi chưa có hiệu lực ({item['doc_number']}).")
+    return {
+        "history": history,
+        "appendix": appendix,
+        "repealed": repealed,
+        "chunks": [c.to_dict() for c in result.chunks],
+        "articles": len(articles),
+        "last_article": last,
+        "issues": issues,
+    }
+
+
+# ---------------------------------------------------------------- Chạy theo danh mục
+
+
+def _cached(path: Path, load, refresh: bool) -> bytes:
+    if refresh or not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = load()
+        path.write_bytes(data)
+    return path.read_bytes()
+
+
+def process(entry: dict, fetcher: Fetcher, raw: Path, processed: Path, refresh: bool = False) -> dict:
+    key, url = entry["key"], check_url(entry["url"])
+    if not re.fullmatch(r"[a-z0-9\-]+", key):
+        raise FetchError(f"Tên file không hợp lệ: {key}")
+    page = _cached(raw / f"{key}.html", lambda: fetcher.get(url), refresh)
+    text_page = page.decode("utf-8", "replace")
+    hostname = urllib.parse.urlsplit(url).hostname
+    if hostname == "vbpl.vn":
+        doc, text = read_vbpl(text_page)
+        source = page
+        meta = {
+            "source_title": doc.get("title", ""),
+            "doc_number": doc.get("docNum", ""),
+            "effective_from": (doc.get("effFrom") or "")[:10] or None,
+            "source_status": (doc.get("effStatus") or {}).get("name"),
+        }
+    else:
+        info = read_congbao(text_page)
+        parts, sources = [], []
+        for i, (file_url, kind) in enumerate(info["files"], start=1):
+            path = raw / (f"{key}.{kind}" if len(info["files"]) == 1 else f"{key}.{i}.{kind}")
+            sources.append(_cached(path, lambda u=file_url: fetcher.get(u), refresh))
+            parts.append(read_docx(path)[0] if kind == "docx" else read_doc(path))
+        source, text = b"".join(sources), join_issues(parts)
+        number, effective = own_details(text)
+        meta = {"source_title": info["title"], "doc_number": number,
+                "effective_from": effective or info["effective"], "source_status": None}
+
+    report = inspect(text)
+    history = report.pop("history")
+    appendix = report.pop("appendix")
+    if history:  # văn bản hợp nhất: số hiệu của luật gốc, hiệu lực từ lần sửa gần nhất
+        meta["doc_number"] = history[0]["doc_number"]
+        meta["effective_from"] = max(h["effective_from"] for h in history)
+    if meta["doc_number"] != entry["doc_number"]:
+        found = meta["doc_number"] or "không đọc được"
+        report["issues"].append(f"Số hiệu trong danh mục là {entry['doc_number']}, nguồn ghi: {found}.")
+    if not history and hostname != "vbpl.vn" and info["effective"] not in (None, meta["effective_from"]):
+        report["issues"].append(
+            f"Trang nguồn ghi hiệu lực {info['effective']}, trong văn bản là {meta['effective_from']}."
+        )
+    if not history and (meta["effective_from"] or "") > date.today().isoformat():
+        report["issues"].append(f"Chưa có hiệu lực (từ {meta['effective_from']}).")
+    if not meta["effective_from"]:
+        report["issues"].append("Không đọc được ngày hiệu lực.")
+    chunks = report.pop("chunks")
+    processed.mkdir(parents=True, exist_ok=True)
+    with (processed / f"{key}.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+        for c in chunks:
+            fh.write(json.dumps(c, ensure_ascii=False) + "\n")
+    if appendix:
+        (processed / f"{key}.phu-luc.txt").write_text(appendix, encoding="utf-8", newline="\n")
+    return {
+        **entry, **meta, "doc_number": entry["doc_number"], **report,
+        "chunks": len(chunks),
+        "characters": sum(c["char_count"] for c in chunks),
+        "amendments": history[1:],
+        "content_hash": hashlib.sha256(source).hexdigest(),
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m ingest.official", description=__doc__)
+    p.add_argument("catalog", help="Danh mục văn bản (JSON)")
+    p.add_argument("--raw", type=Path, default=Path("data/raw/official"))
+    p.add_argument("--out", type=Path, default=Path("data/processed/official"))
+    p.add_argument("--refresh", action="store_true", help="Tải lại cả file đã có")
+    a = p.parse_args(argv)
+
+    entries = json.loads(Path(a.catalog).read_text(encoding="utf-8"))
+    fetcher, results = Fetcher(), []
+    for entry in entries:
+        try:
+            r = process(entry, fetcher, a.raw, a.out, a.refresh)
+        except FetchError as exc:
+            r = {**entry, "error": str(exc)}
+        results.append(r)
+        if "error" in r:
+            print(f"LỖI   {entry['name']}: {r['error']}")
+            continue
+        print(f"{'XEM' if r['issues'] else 'ĐẠT':5} {entry['name']}: {r['articles']} Điều, "
+              f"{r['chunks']} đoạn, hiệu lực {r['effective_from']}")
+        for issue in r["issues"]:
+            print(f"      - {issue}")
+        if r["repealed"]:
+            print(f"      (nguồn ghi đã bãi bỏ: Điều {', '.join(r['repealed'])})")
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / "bao-cao.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    failed = sum("error" in r for r in results)
+    flagged = sum(bool(r.get("issues")) for r in results)
+    print(f"Tổng {len(results)}: {len(results) - failed - flagged} đạt, {flagged} cần xem, {failed} lỗi.")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

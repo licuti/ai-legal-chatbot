@@ -6,8 +6,8 @@ Mô hình AI không tự học luật. Kiến thức pháp luật đến từ **
 
 | Nguồn | Ghi chú | Trạng thái rà soát bản quyền |
 |---|---|---|
-| CSDL quốc gia về văn bản pháp luật (vbpl.vn) | Nguồn chính thống | _Chưa rà soát_ |
-| Cổng thông tin điện tử Chính phủ / Công báo | Văn bản mới, bản gốc | _Chưa rà soát_ |
+| CSDL quốc gia về văn bản pháp luật (vbpl.vn) | Nguồn chính thống | Xem ngày 24/12/2026: robots.txt cho đọc trang văn bản, cấm `/api/`. Chưa thấy điều khoản riêng về dùng lại |
+| Cổng thông tin điện tử Chính phủ / Công báo | Văn bản mới, bản gốc, văn bản hợp nhất | Xem ngày 24/12/2026: cho phát hành lại nếu ghi rõ nguồn 'congbao.chinhphu.vn'; robots.txt cho phép |
 | Cơ sở dữ liệu thương mại (nếu có) | Có thể cần giấy phép | _Chưa rà soát_ |
 | Tài liệu riêng của khách hàng | Thuộc về khách, tách biệt theo tenant | Theo hợp đồng |
 
